@@ -1,0 +1,423 @@
+import FluidGrid from "./FluidGrid.js";
+import {Pane} from './js/tweakpane-4.0.5.min.js';
+
+
+let sketch = function(p){
+
+    const cursor = [1,1]
+    let prevMouse = []
+    const flags = {
+        displayingVelocity : true,
+        persistentDye: true
+    }
+    const gridX = 50
+    const gridY = 50
+    const gridWidth = 30 //cells
+    const pane = new Pane();
+    const grid = new FluidGrid(gridWidth);
+    const cellSize = 30
+    const gridSize = grid.gridSize
+    let redDyeLocations = []
+    let points = []
+    let highlightVEdges = []    
+    let highlightHEdges = []  
+    let backtrackedPoints = []  
+    
+
+    p.setup = function() {
+        p.createCanvas(gridWidth*cellSize+2*gridX, gridWidth*cellSize+2*gridY);
+        p.frameRate(60)
+
+        p.textSize(10);
+        p.textAlign(p.CENTER, p.CENTER)
+        const velocity = {
+            horizontal: 0,
+            vertical: 0
+        }
+
+        pane.addBinding(velocity, 'horizontal')
+        pane.addBinding(velocity, 'vertical')
+        const setVelocityBtn = pane.addButton({
+            title:"set velocity"
+        })
+        setVelocityBtn.on('click', ()=>{
+            for (let i = 0; i < grid.hVelArray.length; i++) {
+                grid.hVelArray[i] = velocity.horizontal
+                grid.vVelArray[i] = velocity.vertical
+                
+            }
+        })
+
+        const clearGridBtn = pane.addButton({
+            title:"clear grid"
+        })
+        clearGridBtn.on('click', ()=>{
+            clearPoints()
+        })
+
+
+
+        const startButton = pane.addButton({
+            title:"Start"
+        })
+        startButton.on('click', ()=>{
+            grid.step(true)
+        })
+        const stepButton = pane.addButton({
+            title:"step"
+        })
+        stepButton.on('click', ()=>{
+            grid.step(false)
+        })
+
+        const stopButton = pane.addButton({
+            title:"Stop"
+        })
+        stopButton.on('click', ()=>{
+            grid.stop()
+        })
+
+        const resetButton = pane.addButton({
+            title:"reset"
+        })
+        resetButton.on('click', ()=>{
+            redDyeLocations = []
+            grid.reset()
+        })
+
+        const toggleVelocityButton = pane.addButton({
+            title:"toggle velocity"
+        })
+        toggleVelocityButton.on('click', ()=>{
+            flags.displayingVelocity = !flags.displayingVelocity
+        })
+
+        prevMouse = [p.mouseX, p.mouseY]
+    }
+
+    p.mouseClicked = function(){
+        if(isOnGrid(p.mouseX, p.mouseY)){
+
+            //points.push([p.mouseX, p.mouseY])
+            //highlightVEdges.push(...grid.getNearestVEdges((p.mouseX-gridX)/30, (p.mouseY-gridY)/30))
+            //highlightHEdges.push(...grid.getNearestHEdges((p.mouseX-gridX)/30, (p.mouseY-gridY)/30))
+            //backtrackedPoints.push(grid.advectU((p.mouseX-gridX)/30, (p.mouseY-gridY)/30))
+        }
+
+        
+    }
+
+    p.mousePressed = function(){
+        if(isOnGrid(p.mouseX, p.mouseY)){
+            console.log(p.mouseButton.center)
+            if(flags.persistentDye && p.mouseButton.center){
+                //redDyeLocations.push([(p.mouseX-gridX)/30, (p.mouseY-gridY)/30])
+            }
+
+        }
+    }
+
+    p.draw = function() {
+        p.background(0);
+        if(p.mouseIsPressed){
+            if(p.mouseButton.left && isOnGrid(p.mouseX, p.mouseY)){
+                changeVelocity(prevMouse[0], prevMouse[1])
+                console.log("changed")
+
+            }
+            if(p.mouseButton.right){
+                console.log("pressure added")
+                grid.addPressure((p.mouseX-gridX)/30, (p.mouseY-gridY)/30, 100)
+
+            }
+            if(p.mouseButton.center){
+                console.log("added red dye")
+                grid.addRedDye((p.mouseX-gridX)/30, (p.mouseY-gridY)/30, 100)
+
+            }
+
+        }
+        prevMouse = [p.mouseX, p.mouseY]      
+        drawColour()
+
+
+        if(flags.displayingVelocity){
+            drawVelocityVectors(1.5)
+
+        }
+        if(flags.persistentDye){
+            for (let i = 0; i < redDyeLocations.length; i++) {
+                //console.log("added: "+i)
+                grid.addRedDye(redDyeLocations[i][0], redDyeLocations[i][1], 100)
+                
+            }
+        }
+
+        //drawGrid(grid)
+
+        
+
+        //drawHighlightVEdges()       
+        //drawHighlightHEdges()     
+
+        
+
+        drawPoints()
+        //drawPlaceVelocityBar(cursor[0], cursor[1], 4)
+
+
+
+
+            
+
+    }
+    
+
+    p.keyPressed = function(key){
+        switch (key.key) {
+            case "ArrowRight":
+                cursor[0]+=1
+                break;
+            
+            case "ArrowLeft":
+                cursor[0]-=1
+                break
+
+            case "ArrowDown":
+                cursor[1]+=1
+                break
+            case "ArrowUp":
+                cursor[1]-=1
+                break
+            case " ":
+
+                const originalPoint = [Math.floor((p.mouseX-gridX)/30), Math.floor((p.mouseY-gridY)/30)]
+                points.push([originalPoint[0]*30+gridX+15, originalPoint[1]*30+gridY])
+                //console.log("X: "+Math.floor((p.mouseX-gridX)/30))
+                //console.log("Y: "+Math.floor((p.mouseY-gridY)/30))
+                const res = grid.advectVelocity_(Math.floor((p.mouseX-gridX)/30), Math.floor((p.mouseY-gridY)/30), grid.vVelArray)
+                const newPoint = res[1]
+                console.log(grid.billinearInterpolateVelocity(res[1][0], res[1][1],grid.vVelArray)[1])
+                points.push([newPoint[0]*30+gridX, newPoint[1]*30+gridY])
+                const vel = res[0]
+                console.log(vel)
+                console.log(newPoint)
+
+
+                break
+
+            default:
+                break;
+        }
+
+    }
+
+    function drawColour(){
+        const redDyeArr = grid.redDyeArray
+        const pressureArr = grid.pressureArray
+        for (let i = 0; i < gridSize; i++) {
+            for (let j = 0; j < gridSize; j++) {
+                const redDye = grid.redDyeArray[grid.getIndex(i,j)]
+                //const rHex = Math.log(redDye+1)*33+20*(Math.random()-0.5)/2
+                const rHex = 0
+
+                const pressure = grid.pressureArray[grid.getIndex(i,j)]
+                const pHex = Math.log(pressure+1)*33+20*(Math.random()-0.5)/2
+
+
+                p.fill(Math.max(rHex,pHex), pHex ,pHex)
+                p.stroke(Math.max(rHex,pHex), pHex ,pHex)
+                p.square(gridX+(i)*cellSize, gridY+(j)*cellSize, cellSize)
+
+
+            }
+            
+        }
+
+    }
+
+    function changeVelocity(prevX, prevY){
+        const mouseDirX = p.mouseX-prevX
+        const mouseDirY = p.mouseY-prevY
+        const radius = cellSize*1
+        const minCol = Math.round((p.mouseX-gridX-radius)/cellSize)
+        const maxCol = Math.round((p.mouseX-gridX+radius)/cellSize)
+        const minRow = Math.round((p.mouseY-gridY-radius)/cellSize)
+        const maxRow = Math.round((p.mouseY-gridY+radius)/cellSize)
+        if(Math.abs(mouseDirX)>0.2 || Math.abs(mouseDirY)>0.2){
+            for (let j = Math.max(minRow,0); j <= Math.min(maxRow, gridWidth-1); j++) {
+                for (let i = Math.max(minCol,0); i <= Math.min(maxCol, gridWidth-1); i++) {
+                    const index = grid.getIndex(i,j)
+                    const strength = 0.75
+                    grid.hVelArray[index] = p.lerp(grid.hVelArray[index], mouseDirX,strength)
+                    grid.vVelArray[index] = p.lerp(grid.vVelArray[index], mouseDirY,strength)
+                    
+                }
+                
+            }
+        }
+        //console.log("mouseDir:"+mouseDir)
+        //console.log("r: "+ radius+" min: " + Math.round(minCol) +"max: "+Math.round(maxCol))
+
+
+
+    }
+
+    
+
+    function drawGrid(grid){
+        p.stroke(255,255,255)
+        p.fill(255,255,255)
+        drawHEdges(grid)
+        drawVEdges(grid)
+ 
+    }
+
+    function drawHEdges(grid){
+        let cellSize = grid.dx
+        let gridSize = grid.gridSize
+        for (let j = 0; j < gridSize+1; j++) {
+            for (let i = 0; i < gridSize; i++) {
+                p.circle(gridX+(i+0.5)*cellSize, gridY+j*cellSize, 2)            
+
+            }    
+            
+        } 
+    }
+
+    function drawVEdges(grid){
+        const cellSize = grid.dx
+        const gridSize = grid.gridSize
+        for (let j = 0; j < gridSize; j++) {
+            for (let i = 0; i < gridSize+1; i++) {
+                            p.circle(gridX+i*cellSize, gridY+(j+0.5)*cellSize, 2)            
+
+            }    
+            
+        } 
+    }
+
+
+    function drawPoints(){
+        for (let i = 0; i < points.length; i++) {
+            const point = points[i];
+            //console.log(point)
+            p.circle(point[0],point[1],4)
+        }
+        p.stroke("green")
+
+    }
+
+
+    function drawVelocityVectors(scale){
+        p.stroke(255,255,255)
+        drawHVectors(scale)
+        drawVVectors(scale)
+    }
+
+    function drawHVectors(scale){
+        for (let j = 0; j < gridSize; j++) {
+            for (let i = 0; i < gridSize+1; i++) {
+                const h = grid.hVelArray[j*gridSize+i]
+                if(h){
+                    p.line(gridX+cellSize*i, gridY+(j+0.5)*cellSize,gridX+cellSize*i+h*scale, gridY+(j+0.5)*cellSize) 
+
+                }
+        
+            }      
+        } 
+    }
+    function drawVVectors(scale){
+        for (let j = 0; j < gridSize+1; j++) {
+            for (let i = 0; i < gridSize; i++) {
+                const v = grid.vVelArray[j*gridSize+i]
+                if(v){
+                    p.line(gridX+(i+0.5)*cellSize, gridY+j*cellSize,gridX+(i+0.5)*cellSize, gridY+j*cellSize+v*scale) 
+                }
+                
+        
+            }      
+        } 
+    }
+
+
+
+    function drawRedDye(){
+        const redDyeArr = grid.redDyeArray
+        for (let i = 0; i < gridSize; i++) {
+            for (let j = 0; j < gridSize; j++) {
+                const redDye = redDyeArr[grid.getIndex(i,j)]
+                //console.log(redDye)
+                const hex = Math.log(redDye+1)*33+20*(Math.random()-0.5)/2
+                p.fill(hex,0,0)
+                p.stroke(hex,0,0)
+                p.square(gridX+(i)*cellSize, gridY+(j)*cellSize, cellSize)
+                //p.text(Math.round(pa[grid.getIndex(i,j)])+"",gridX+(i+0.5)*cellSize, gridY+(j+0.5)*cellSize )
+
+                
+            }
+            
+        }
+
+    }
+
+    function drawPressure(){
+        const pa = grid.pressureArray
+        for (let i = 0; i < gridSize; i++) {
+            for (let j = 0; j < gridSize; j++) {
+                const pressure = pa[grid.getIndex(i,j)]
+                const hex = Math.log(pressure+1)*33+20*(Math.random()-0.5)/2
+                p.fill(hex,hex,hex)
+                p.stroke(hex,hex,hex)
+                p.square(gridX+(i)*cellSize, gridY+(j)*cellSize, cellSize)
+                //p.text(Math.round(pa[grid.getIndex(i,j)])+"",gridX+(i+0.5)*cellSize, gridY+(j+0.5)*cellSize )
+
+                
+            }
+            
+        }
+        
+    }
+    
+
+    function drawHighlightVEdges(){
+        p.stroke("red")
+        const cellSize = grid.dx
+        const gridSize = grid.gridSize
+        for (let k = 0; k< highlightVEdges.length; k++) {
+            const i = highlightVEdges[k][0]
+            const j = highlightVEdges[k][1]
+            p.circle(gridX+i*cellSize, gridY+(j+0.5)*cellSize, 3)
+            
+        }
+        p.stroke("black")
+    }
+
+    function drawHighlightHEdges(){
+        p.stroke("blue")
+        const cellSize = grid.dx
+        const gridSize = grid.gridSize
+        for (let k = 0; k< highlightHEdges.length; k++) {
+            const i = highlightHEdges[k][0]
+            const j = highlightHEdges[k][1]
+            p.circle(gridX+(i+0.5)*cellSize, gridY+j*cellSize, 3)
+            
+        }
+        p.stroke("black")
+    }
+
+    function isOnGrid(x,y){
+        return x>=gridX && x<=gridX+cellSize*gridSize && y>=gridY && y<=gridY+cellSize*gridSize
+    }
+
+
+    function clearPoints(){
+        points = []
+        highlightHEdges = []
+        highlightVEdges = []
+        backtrackedPoints = []
+    }
+}
+new p5(sketch)
+
+
