@@ -18,12 +18,36 @@ export default class FluidGrid{
     hVelArray;
     vVelArray;
 
+    cellLabelsEnum = {
+        "solid":0,
+        "fluid":1,
+        "air":2
+    }
+
     constructor(gridSize){
         this.gridSize = gridSize
         this.redDyeArray = new Float64Array(gridSize*gridSize)
         this.pressureArray = new Float64Array(gridSize*gridSize)
         this.hVelArray = new Float64Array(gridSize*(gridSize+1))
         this.vVelArray = new Float64Array(gridSize*(gridSize+1))
+
+
+        this.cellLabels = new Int8Array(gridSize*gridSize)
+        for (let j = 0; j < gridSize; j++) {
+            for (let i = 0; i < gridSize; i++) {
+                if(i==0 || i==gridSize-1 || j==0 ||j==gridSize-1){
+                    this.cellLabels[this.getIndex(i,j)] = 0
+                }
+                else{
+                    this.cellLabels[this.getIndex(i,j)] = 1
+                }
+            
+            }
+            
+        }
+
+        this.negativeDivergence = new Float64Array(gridSize*gridSize)
+
 
         for (let i = 0; i < this.hVelArray.length; i++) {
             this.hVelArray[i]=0
@@ -50,11 +74,12 @@ export default class FluidGrid{
     step(iter) {
 
         this.animationFrameHandle = undefined
+        this.pressureGradientUpdate()
         this.hVelArray = this.advectVelocity(this.hVelArray)
         this.vVelArray = this.advectVelocity(this.vVelArray)
-        this.pressureArray = this.advectQ(this.pressureArray)
+        //this.pressureArray = this.advectQ(this.pressureArray)
         //this.redDyeArray = this.advectQ(this.redDyeArray)
-        console.log(this.pressureArray)
+        //console.log(this.pressureArray)
         iter && this.start()
     }
 
@@ -237,8 +262,45 @@ export default class FluidGrid{
         return [((y-y1)*xDiry1 + (y1+1-y)*xDiry2), [[x1,y1],[x1+1, y1], [x1, y1+1], [x1+1,y1+1]]]
     }
 
+    pressureGradientUpdate(){
+        for (let j = 0; j < this.gridSize; j++) {
+            for (let i = 0; i < this.gridSize; i++) {
+                if(this.cellLabels[this.getIndex(i,j)]==this.cellLabelsEnum.fluid || this.cellLabels[this.getIndex(i-1,j)]==this.cellLabelsEnum.fluid){
+                    if(this.cellLabels[this.getIndex(i,j)]==this.cellLabelsEnum.solid || this.cellLabels[this.getIndex(i-1,j)]==this.cellLabelsEnum.solid){
+                        this.hVelArray[this.getIndex(i,j)] = 0 // solid velocity
+                    }
+                    else{
+                        this.hVelArray[this.getIndex(i,j)] -= this.dt/1000*(this.getQuantity(i,j,this.pressureArray)-this.getQuantity(i-1,j, this.pressureArray))
 
+                    }
+                }
 
+                if(this.cellLabels[this.getIndex(i,j)]==this.cellLabelsEnum.fluid || this.cellLabels[this.getIndex(i,j-1)]==this.cellLabelsEnum.fluid){
+                    if(this.cellLabels[this.getIndex(i,j)]==this.cellLabelsEnum.solid || this.cellLabels[this.getIndex(i,j-1)]==this.cellLabelsEnum.solid){
+                        this.vVelArray[this.getIndex(i,j)] = 0 // solid velocity
+                    }
+                    else{
+                        this.vVelArray[this.getIndex(i,j)] -= this.dt/1000*(this.getQuantity(i,j,this.pressureArray)-this.getQuantity(i,j-1, this.pressureArray))
+
+                    }
+                }
+                
+            }
+            
+        }
+    }
+
+    negativeDivergence(){
+        for (let j = 0; j < this.gridSize; j++) {
+            for (let i = 0; i < this.gridSize; i++) {
+                if(this.cellLabels[this.getIndex(i,j)]==this.cellLabelsEnum.fluid){
+                    this.negativeDivergence[this.getIndex(i,j)] = -(this.getQuantity(i+1,j,this.hVelArray)-this.getQuantity(i,j,this.hVelArray
+                        +this.getQuantity(i,j+1, this.vVelArray))-this.getQuantity(i,j,this.vVelArray))
+                }
+            }
+            
+        }
+    }
 
 
 

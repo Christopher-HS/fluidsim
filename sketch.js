@@ -15,12 +15,11 @@ let sketch = function(p){
     }
     const gridX = config.Display.gridX
     const gridY = config.Display.gridY
-    const gridWidth = config.Display.gridWidth //cells
+    const gridSize = config.Display.gridSize //cells
     const cellSize = config.Display.cellSize
     const pane = new Pane();
-    const grid = new FluidGrid(gridWidth);
+    const grid = new FluidGrid(gridSize);
 
-    const gridSize = grid.gridSize
     let redDyeLocations = []
     let points = []
     let highlightVEdges = []    
@@ -29,7 +28,7 @@ let sketch = function(p){
     
 
     p.setup = function() {
-        p.createCanvas(gridWidth*cellSize+2*gridX, gridWidth*cellSize+2*gridY);
+        p.createCanvas(gridSize*cellSize+2*gridX, gridSize*cellSize+2*gridY);
         p.frameRate(60)
 
         p.textSize(10);
@@ -244,16 +243,13 @@ let sketch = function(p){
         const pressureArr = grid.pressureArray
         for (let i = 0; i < gridSize; i++) {
             for (let j = 0; j < gridSize; j++) {
-                const redDye = grid.redDyeArray[grid.getIndex(i,j)]
-                //const rHex = Math.log(redDye+1)*33+20*(Math.random()-0.5)/2
-                const rHex = 0
 
                 const pressure = grid.pressureArray[grid.getIndex(i,j)]
                 const pHex = Math.log(pressure+1)*33+20*(Math.random()-0.5)/2
 
 
-                p.fill(Math.max(rHex,pHex), pHex ,pHex)
-                p.stroke(Math.max(rHex,pHex), pHex ,pHex)
+                p.fill(pHex, pHex ,pHex)
+                p.stroke(pHex, pHex ,pHex)
                 p.square(gridX+(i)*cellSize, gridY+(j)*cellSize, cellSize)
 
 
@@ -272,8 +268,8 @@ let sketch = function(p){
         const minRow = Math.round((p.mouseY-gridY-radius)/cellSize)
         const maxRow = Math.round((p.mouseY-gridY+radius)/cellSize)
         if(Math.abs(mouseDirX)>0.2 || Math.abs(mouseDirY)>0.2){
-            for (let j = Math.max(minRow,0); j <= Math.min(maxRow, gridWidth-1); j++) {
-                for (let i = Math.max(minCol,0); i <= Math.min(maxCol, gridWidth-1); i++) {
+            for (let j = Math.max(minRow,0); j <= Math.min(maxRow, gridSize-1); j++) {
+                for (let i = Math.max(minCol,0); i <= Math.min(maxCol, gridSize-1); i++) {
                     const index = grid.getIndex(i,j)
                     const strength = 0.75
                     grid.hVelArray[index] = p.lerp(grid.hVelArray[index], mouseDirX,strength)
@@ -297,6 +293,7 @@ let sketch = function(p){
         p.fill(255,255,255)
         drawHEdges(grid)
         drawVEdges(grid)
+        drawGridLabels()
  
     }
 
@@ -448,6 +445,26 @@ let sketch = function(p){
         highlightHEdges = []
         highlightVEdges = []
         backtrackedPoints = []
+    }
+
+    function drawGridLabels(){
+        p.stroke(100,100,100)
+        p.textAlign(p.CENTER)
+        for (let j = 0; j < gridSize; j++) {
+            for (let i = 0; i < gridSize; i++) {
+                if(grid.cellLabels[grid.getIndex(i,j)]==grid.cellLabelsEnum.solid){
+                    p.fill(56,56,56, 100) 
+                    p.text("S", gridX+(i+0.5)*cellSize,gridY+(j+0.5)*cellSize)
+                }
+                else if(grid.cellLabels[grid.getIndex(i,j)]==grid.cellLabelsEnum.fluid){
+                    p.fill(14, 28, 179,40) 
+                    p.text("F", gridX+(i+0.5)*cellSize,gridY+(j+0.5)*cellSize)
+
+                }
+                p.rect(gridX+i*cellSize, gridY+j*cellSize, cellSize, cellSize)
+            }
+            
+        }
     }
 }
 new p5(sketch)
