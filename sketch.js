@@ -1,6 +1,9 @@
 import FluidGrid from "./FluidGrid.js";
 import {Pane} from './js/tweakpane-4.0.5.min.js';
+import { loadConfig } from "./util.js";
 
+const config = await loadConfig();
+console.log(config)
 
 let sketch = function(p){
 
@@ -10,12 +13,13 @@ let sketch = function(p){
         displayingVelocity : true,
         persistentDye: true
     }
-    const gridX = 50
-    const gridY = 50
-    const gridWidth = 30 //cells
+    const gridX = config.Display.gridX
+    const gridY = config.Display.gridY
+    const gridWidth = config.Display.gridWidth //cells
+    const cellSize = config.Display.cellSize
     const pane = new Pane();
     const grid = new FluidGrid(gridWidth);
-    const cellSize = 30
+
     const gridSize = grid.gridSize
     let redDyeLocations = []
     let points = []
@@ -114,25 +118,48 @@ let sketch = function(p){
                 //redDyeLocations.push([(p.mouseX-gridX)/30, (p.mouseY-gridY)/30])
             }
 
+            if(p.mouseButton.right){
+                //console.log("pressure added")
+                //grid.addPressure((p.mouseX-gridX)/cellSize, (p.mouseY-gridY)/cellSize, 100)
+/*               const po = screenToSpace(p.mouseX, p.mouseY)
+                const po1 = [floorToNearest(p.mouseX, cellSize, gridX),floorToNearest(p.mouseY, cellSize, gridY)+cellSize/2 ]
+                console.log(po)
+                points.push([po1[0],po1[1]])
+                console.log("hor point: "+[Math.floor(po[0]), Math.floor(po[1])])
+                //const ad = grid.advectVelocity_(Math.floor(po[0]), Math.floor(po[1]),grid.hVelArray)[1]
+                const ad = [Math.floor(po[0]), Math.floor(po[1])+0.5]
+                console.log("value at point: ", grid.getQuantity(Math.floor(po[0]), Math.floor(po[1]),grid.hVelArray))
+
+                console.log("advected point: ",ad)
+                const [interp, [p12, p22, p11, p21]] = grid.billinearInterpolateVelocity(ad[0], ad[1], grid.hVelArray)
+                console.log("interpolation points: ",p12, p22,p11,p21)
+                console.log("interpolated Val: ", interp)
+                points.push([gridX+p12[0]*cellSize,gridY+p12[1]*cellSize])
+                points.push([gridX+p22[0]*cellSize,gridY+p22[1]*cellSize])
+                points.push([gridX+p11[0]*cellSize,gridY+p11[1]*cellSize])
+                points.push([gridX+p21[0]*cellSize,gridY+p21[1]*cellSize]) */
+
+            }
         }
     }
 
     p.draw = function() {
         p.background(0);
-        if(p.mouseIsPressed){
-            if(p.mouseButton.left && isOnGrid(p.mouseX, p.mouseY)){
+        if(p.mouseIsPressed && isOnGrid(p.mouseX, p.mouseY)){
+            if(p.mouseButton.left){
                 changeVelocity(prevMouse[0], prevMouse[1])
                 console.log("changed")
 
             }
             if(p.mouseButton.right){
                 console.log("pressure added")
-                grid.addPressure((p.mouseX-gridX)/30, (p.mouseY-gridY)/30, 100)
+                grid.addPressure((p.mouseX-gridX)/cellSize, (p.mouseY-gridY)/cellSize, 100)
+
 
             }
             if(p.mouseButton.center){
                 console.log("added red dye")
-                grid.addRedDye((p.mouseX-gridX)/30, (p.mouseY-gridY)/30, 100)
+                grid.addRedDye((p.mouseX-gridX)/cellSize, (p.mouseY-gridY)/cellSize, 100)
 
             }
 
@@ -153,7 +180,7 @@ let sketch = function(p){
             }
         }
 
-        //drawGrid(grid)
+        drawGrid(grid)
 
         
 
@@ -191,14 +218,14 @@ let sketch = function(p){
                 break
             case " ":
 
-                const originalPoint = [Math.floor((p.mouseX-gridX)/30), Math.floor((p.mouseY-gridY)/30)]
-                points.push([originalPoint[0]*30+gridX+15, originalPoint[1]*30+gridY])
+                const originalPoint = [Math.floor((p.mouseX-gridX)/cellSize), Math.floor((p.mouseY-gridY)/cellSize)]
+                points.push([originalPoint[0]*cellSize+gridX+cellSize/2, originalPoint[1]*cellSize+gridY])
                 //console.log("X: "+Math.floor((p.mouseX-gridX)/30))
                 //console.log("Y: "+Math.floor((p.mouseY-gridY)/30))
-                const res = grid.advectVelocity_(Math.floor((p.mouseX-gridX)/30), Math.floor((p.mouseY-gridY)/30), grid.vVelArray)
+                const res = grid.advectVelocity_(Math.floor((p.mouseX-gridX)/cellSize), Math.floor((p.mouseY-gridY)/cellSize), grid.vVelArray)
                 const newPoint = res[1]
                 console.log(grid.billinearInterpolateVelocity(res[1][0], res[1][1],grid.vVelArray)[1])
-                points.push([newPoint[0]*30+gridX, newPoint[1]*30+gridY])
+                points.push([newPoint[0]*cellSize+gridX, newPoint[1]*cellSize+gridY])
                 const vel = res[0]
                 console.log(vel)
                 console.log(newPoint)
@@ -274,8 +301,6 @@ let sketch = function(p){
     }
 
     function drawHEdges(grid){
-        let cellSize = grid.dx
-        let gridSize = grid.gridSize
         for (let j = 0; j < gridSize+1; j++) {
             for (let i = 0; i < gridSize; i++) {
                 p.circle(gridX+(i+0.5)*cellSize, gridY+j*cellSize, 2)            
@@ -286,8 +311,6 @@ let sketch = function(p){
     }
 
     function drawVEdges(grid){
-        const cellSize = grid.dx
-        const gridSize = grid.gridSize
         for (let j = 0; j < gridSize; j++) {
             for (let i = 0; i < gridSize+1; i++) {
                             p.circle(gridX+i*cellSize, gridY+(j+0.5)*cellSize, 2)            
@@ -299,12 +322,12 @@ let sketch = function(p){
 
 
     function drawPoints(){
+        p.stroke("green")
         for (let i = 0; i < points.length; i++) {
             const point = points[i];
             //console.log(point)
             p.circle(point[0],point[1],4)
         }
-        p.stroke("green")
 
     }
 
@@ -410,7 +433,16 @@ let sketch = function(p){
         return x>=gridX && x<=gridX+cellSize*gridSize && y>=gridY && y<=gridY+cellSize*gridSize
     }
 
+    function screenToSpace(screenX, screenY){
+        return [(screenX-gridX)/cellSize, (screenY-gridY)/cellSize]
+    }
+    function spaceToScreen(spaceX, spaceY){
+        return[(spaceX*cellSize+gridX), spaceY*cellSize+gridY]
+    }
 
+    function floorToNearest(num, nearest, gridOffset){
+        return Math.floor(((num-gridOffset)/nearest))*nearest+gridOffset
+    }
     function clearPoints(){
         points = []
         highlightHEdges = []

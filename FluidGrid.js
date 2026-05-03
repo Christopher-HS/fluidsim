@@ -50,8 +50,8 @@ export default class FluidGrid{
     step(iter) {
 
         this.animationFrameHandle = undefined
-        //this.hVelArray = this.advectVelocity(this.hVelArray)
-        //this.vVelArray = this.advectVelocity(this.vVelArray)
+        this.hVelArray = this.advectVelocity(this.hVelArray)
+        this.vVelArray = this.advectVelocity(this.vVelArray)
         this.pressureArray = this.advectQ(this.pressureArray)
         //this.redDyeArray = this.advectQ(this.redDyeArray)
         console.log(this.pressureArray)
@@ -181,8 +181,10 @@ export default class FluidGrid{
         const x1 = x-this.dt/1000*this.getQuantity(i,j, this.hVelArray)
         const y1 = y-this.dt/1000*this.getQuantity(i,j, this.vVelArray)
 
+
         const x2 = x-this.dt/1000*(0.75*this.getQuantity(i,j, this.hVelArray)+0.25*this.billinearInterpolateVelocity(x1, y1, this.hVelArray)[0])
         const y2 = y-this.dt/1000*(0.75*this.getQuantity(i,j, this.vVelArray)+0.25*this.billinearInterpolateVelocity(x1, y1, this.vVelArray)[0])
+
 
         const xp = x - this.dt/1000*((2/9)*this.getQuantity(i,j, this.hVelArray)+(1/3)*this.billinearInterpolateVelocity(x1, y1, this.hVelArray)[0]+(4/9)*this.billinearInterpolateVelocity(x2, y2, this.hVelArray)[0])
         const yp = y - this.dt/1000*((2/9)*this.getQuantity(i,j, this.vVelArray)+(1/3)*this.billinearInterpolateVelocity(x1, y1, this.vVelArray)[0]+(4/9)*this.billinearInterpolateVelocity(x2, y2, this.vVelArray)[0])
@@ -190,42 +192,6 @@ export default class FluidGrid{
 
         return [this.billinearInterpolateVelocity(xp,yp, velocity)[0], [xp,yp]]
     }
-
-    advectVelocity__(i,j,velocity){
-        let dx = 0
-        let dy = 0
-        if(velocity === this.hVelArray){
-            //console.log("its hvel array")
-            dy=0.5
-        }
-        else{
-            //console.log("its vvel Array")
-            dx=0.5
-        }
-        const x = i+dx
-        const y = j+dy
-        
-        
-
-        const posxMid = x - 0.5*this.dt/1000*this.getQuantity(i,j, this.hVelArray)
-        const posyMid = y - 0.5*this.dt/1000*this.getQuantity(i,j, this.vVelArray)
-        //const posxMid = x - 0.5*this.dt/1000*this.getDrivingVelocity(i,j,this.hVelArray)
-        //const posyMid = y - 0.5*this.dt/1000*this.getDrivingVelocity(i,j, this.vVelArray)
-        const xp = x - this.dt/1000*this.billinearInterpolateVelocity(posxMid, posyMid, this.hVelArray)[0]
-        const yp = y - this.dt/1000*this.billinearInterpolateVelocity(posxMid, posyMid, this.vVelArray)[0]
-
-        return [this.billinearInterpolateVelocity(xp,yp, velocity)[0], [xp,yp]]
-    }
-
-    getDrivingVelocity(i,j, velocity){
-        return (velocity===this.vVelArray)&&(0.5*(this.getQuantity(i, j-1, velocity)+this.getQuantity(i, j+1, velocity))) || 0.5*(this.getQuantity(i-1,j,velocity)+this.getQuantity(i+1,j,velocity))
-
-
-    }
-    
-
-
-
     
     billinearInterpolateQ(x,y, currentQuantity){
         let x1 = (x-0.5)
@@ -247,8 +213,6 @@ export default class FluidGrid{
 
 
 
-
-
     billinearInterpolateVelocity(x,y,velocity){
         let dx = 0
         let dy = 0
@@ -264,32 +228,17 @@ export default class FluidGrid{
         
         const x1 = Math.floor(x-dx)+dx
         const y1 = Math.floor(y-dy)+dy
-        const xDiry2 = (x1+1-x)*this.getQuantity(x1-dx,y1-dy, velocity)+(x-x1)*this.getQuantity(x1-dx+1,y1-dy,velocity)
+
         const xDiry1 = (x1+1-x)*this.getQuantity(x1-dx,y1-dy+1,velocity)+(x-x1)*this.getQuantity(x1-dx+1,y1-dy+1,velocity)
+        const xDiry2 = (x1+1-x)*this.getQuantity(x1-dx,y1-dy,velocity)+(x-x1)*this.getQuantity(x1-dx+1,y1-dy,velocity)
+
 
         //console.log( "vel: ", (y1+1-y)*xDiry1 + (y-y1)*xDiry2)
-        return [((y1+1-y)*xDiry1 + (y-y1)*xDiry2), [[x1,y1],[x1+1, y1], [x1, y1+1], [x1+1,y1+1]]]
+        return [((y-y1)*xDiry1 + (y1+1-y)*xDiry2), [[x1,y1],[x1+1, y1], [x1, y1+1], [x1+1,y1+1]]]
     }
 
 
-    cellExists(i,j){
-        return (i>=0 && j>=0 && i<this.gridSize && j<this.gridSize)
-    }
-    edgeExists(i,j){
-        return (i>=0 && j>= 0 && i<this.hVelArray.length && j<this.vVelArray.length)
-    }
 
-    getNearestVEdges(x,y){
-        const i = Math.floor(x)
-        const j = Math.floor(y-0.5)
-        return [[i,j], [i,j+1], [i+1,j], [i+1,j+1]]
-    }
-
-    getNearestHEdges(x,y){
-        const i = Math.floor(x-0.5)
-        const j = Math.floor(y)
-        return [[i,j], [i,j+1], [i+1,j], [i+1,j+1]]
-    }
 
 
 
