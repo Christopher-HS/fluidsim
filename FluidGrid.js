@@ -1,5 +1,4 @@
 import Vector2D from "./Vector2D.js";
-
 export default class FluidGrid{
     animationFrameHandle
 
@@ -47,6 +46,10 @@ export default class FluidGrid{
         }
 
         this.negativeDivergence = new Float64Array(gridSize*gridSize)
+        this.AdiagArray = new Float64Array(gridSize*gridSize)
+        this.AxArray = new Float64Array(gridSize*gridSize)
+        this.AyArray = new Float64Array(gridSize*gridSize)
+        this.EArray = new Float64Array(gridSize*gridSize)
 
 
         for (let i = 0; i < this.hVelArray.length; i++) {
@@ -117,6 +120,9 @@ export default class FluidGrid{
 
     getIndex(i,j){
         return i + this.gridSize*j
+    }
+    getValue(i,j,arr){
+        return i<0||j<0||i>=this.gridSize||j>=this.gridSize ? 1 : arr[i+j*this.gridSize]
     }
 
 
@@ -262,6 +268,13 @@ export default class FluidGrid{
         return [((y-y1)*xDiry1 + (y1+1-y)*xDiry2), [[x1,y1],[x1+1, y1], [x1, y1+1], [x1+1,y1+1]]]
     }
 
+
+    PCGAlgo(){
+        const pressureArray = new Float64Array(this.gridSize*this.gridSize)
+        
+
+    }
+
     pressureGradientUpdate(){
         for (let j = 0; j < this.gridSize; j++) {
             for (let i = 0; i < this.gridSize; i++) {
@@ -300,6 +313,73 @@ export default class FluidGrid{
             }
             
         }
+    }
+
+    setupAMatrix(){
+        for (let j = 0; j < this.gridSize; j++) {
+            for (let i = 0; i < this.gridSize; i++) {
+                if(this.cellLabels[this.getIndex(i-1,j)]==this.cellLabelsEnum.fluid){
+                    this.Adiag(i,j)+=this.dt/1000
+                }
+                if(this.cellLabels[this.getIndex(i-1,j)]==this.cellLabelsEnum.fluid){
+                    this.Adiag(i,j)+=this.dt/1000
+                    this.Ax(i,j)-=this.dt/1000
+                }
+                else if(this.cellLabels[this.getIndex(i+1,j)]==this.cellLabelsEnum.air){
+                    this.Adiag(i,j)+=this.dt/1000
+                }
+                if(this.cellLabels[this.getIndex(i,j-1)]==this.cellLabelsEnum.fluid){
+                    this.Adiag(i,j)+=this.dt/1000
+                }
+                if(this.cellLabels[this.getIndex(i,j+1)]==this.cellLabelsEnum.fluid){
+                    this.Adiag(i,j)+=this.dt/1000
+                    this.Ay(i,j)-=this.dt/1000
+                }
+                else if(this.cellLabels[this.getIndex(i,j-1)]==this.cellLabelsEnum.air){
+                    this.Adiag(i,j)+=this.dt/1000
+                }
+                
+            }
+            
+        }
+    }
+
+
+    forwardPropagation(r, E){
+        const q = new Float64Array(E.length)
+        for (let j = 0; j < this.gridSize; j++) {
+            for (let i = 0; i < this.gridSize; i++) {
+                q[this.getIndex(i,j)] = (r[this.getIndex(i,j)]-(this.Ax(i-1, j)*this.getValue(i-1,j,q))-(this.Ay(i,j-1)*this.getValue(i,j-1,q)))/E[this.getIndex(i,j)]
+            }
+            
+        }
+        return q
+    }
+
+
+    calculatePreconditioner(){
+        for (let j = 0; j < this.gridSize; j++) {
+            for (let i = 0; i < this.gridSize; i++) {
+                if(this.cellLabels[this.getIndex(i,j)]==this.cellLabelsEnum.fluid){
+                    const t1 = this.Ax(i-1,j)
+                    //let e = this.Adiag(i,j)-
+                }
+                
+            }
+            
+        }
+    }
+
+    
+
+    Ay(i,j){
+        return i<0||j<0 || i>=this.gridSize || j>=this.gridSize ? 0 : this.AyArray[i+j*this.gridSize]
+    }
+    Adiag(i,j){
+        return i<0||j<0 || i>=this.gridSize || j>=this.gridSize ? 0 : this.AdiagArray[i+j*this.gridSize]
+    }
+    Ax(i,j){
+        return i<0||j<0 || i>=this.gridSize || j>=this.gridSize ? 0 : this.AxArray[i+j*this.gridSize]
     }
 
 
