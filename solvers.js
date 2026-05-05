@@ -75,7 +75,7 @@ function calculateE(Ad, Ay, Ax, tuningConstant, safetyConstant){
     const E = new Float64Array(Ad.length)
     for (let j = 0; j < Math.sqrt(Ad.length); j++) {
         for (let i = 0; i < Math.sqrt(Ad.length); i++) {
-        
+            
             const fract1 = Ax_(i-1,j, Ax)*getE(i-1,j,E)
             const fract2 = Ay_(i,j-1, Ay)*getE(i, j-1,E)
             const E1 = getE(i-1,j,E)
@@ -144,6 +144,26 @@ export function dot(v1, v2){
     }
     return sum
 }
+export function subtractAverage(p, cells){
+    let sum = 0
+    let count = 0
+    const p1 = new Float64Array(p.length)
+    for (let i = 0; i < p.length; i++) {
+        if(cells[i]=1){
+            sum+= p[i]
+            count++
+        }   
+    }
+    const av = sum/count
+    for (let i = 0; i < p.length; i++) {
+        if(cells[i]=1){
+            p1[i] = p[i]-av 
+        }
+        
+        
+    }
+    return p1
+}
 
 export function scalarMult(scalar, A){
     const res = new Float64Array(A.length)
@@ -162,15 +182,29 @@ export function add(A,B){
 }
 
 export function absoluteMax(r){
-    let max = r[0]
+    let max = Math.abs(r[0])
     for (let i = 1; i < r.length; i++) {
-        max = r[i]>max ? r[i]: max
+        const abs = Math.abs(r[i])
+        max = abs>max ? abs: max
         
     }
+    
     return max
 }
 
-const AD = [2,3,2,3,4,3,2,3,2]
+export function sum(b){
+    let sum = 0
+    for (let i = 0; i < b.length; i++) {
+        sum += b[i];
+        
+    }
+    return sum
+}
+
+
+
+console.log(scalarMult(4,[1,2,3,4,5]))
+/* const AD = [2,3,2,3,4,3,2,3,2]
 const AX = [-1,-1,0,-1,-1,0,-1,-1,0]
 const AY = [-1,-1,-1,-1,-1,-1,0,0,0]
 const b  = [0.1,0.2,0.1,0.2,-1.0,0.2,0.1,0.2,0.1]
@@ -178,10 +212,7 @@ const b  = [0.1,0.2,0.1,0.2,-1.0,0.2,0.1,0.2,0.1]
 const E = calculateE(AD, AY,AX, 0.97, 0.25)
 const forward = forwardSubstitution(b, E, AY, AX)
 const backwards = backwardsSubstitution(forward, E, AY, AX)
-console.log(forward)
-console.log(backwards)
-console.log(E)
 //console.log(diagonal(A))
 //console.log(lowerTriangle(A))
-//console.log(transpose([[1,2,3],[4,5,6],[7,8,9],[10,11,12]]))
+//console.log(transpose([[1,2,3],[4,5,6],[7,8,9],[10,11,12]])) */
 

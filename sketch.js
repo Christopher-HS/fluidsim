@@ -3,7 +3,6 @@ import {Pane} from './js/tweakpane-4.0.5.min.js';
 import { loadConfig } from "./util.js";
 
 const config = await loadConfig();
-console.log(config)
 
 let sketch = function(p){
 
@@ -130,7 +129,7 @@ let sketch = function(p){
             }
 
             if(p.mouseButton.right){
-                console.log(grid.calculatenegativeDivergence())
+                grid.project()
                 //console.log("pressure added")
                 //grid.addPressure((p.mouseX-gridX)/cellSize, (p.mouseY-gridY)/cellSize, 100)
 /*               const po = screenToSpace(p.mouseX, p.mouseY)
@@ -252,8 +251,12 @@ let sketch = function(p){
     }
 
     function drawColour(){
-        const redDyeArr = grid.redDyeArray
+
+        //drawPressure()
+        drawRedDye()
+/*         const redDyeArr = grid.redDyeArray
         const pressureArr = grid.pressureArray
+        
         for (let i = 0; i < gridSize; i++) {
             for (let j = 0; j < gridSize; j++) {
 
@@ -268,14 +271,14 @@ let sketch = function(p){
 
             }
             
-        }
+        } */
 
     }
 
     function changeVelocity(prevX, prevY){
         const mouseDirX = p.mouseX-prevX
         const mouseDirY = p.mouseY-prevY
-        const radius = cellSize*0.5
+        const radius = cellSize*0.25
         const minCol = Math.round((p.mouseX-gridX-radius)/cellSize)
         const maxCol = Math.round((p.mouseX-gridX+radius)/cellSize)
         const minRow = Math.round((p.mouseY-gridY-radius)/cellSize)
@@ -284,9 +287,9 @@ let sketch = function(p){
             for (let j = Math.max(minRow,0); j <= Math.min(maxRow, gridSize-1); j++) {
                 for (let i = Math.max(minCol,0); i <= Math.min(maxCol, gridSize-1); i++) {
                     const index = grid.getIndex(i,j)
-                    const strength = 0.75
-                    grid.hVelArray[index] = p.lerp(grid.hVelArray[index], mouseDirX,strength)
-                    grid.vVelArray[index] = p.lerp(grid.vVelArray[index], mouseDirY,strength)
+                    const strength = 0.9
+                    grid.hVelArray[index] = (1+strength)*p.lerp(grid.hVelArray[index], mouseDirX,strength)
+                    grid.vVelArray[index] = (1+strength)*p.lerp(grid.vVelArray[index], mouseDirY,strength)
                     
                 }
                 
@@ -400,8 +403,11 @@ let sketch = function(p){
             for (let j = 0; j < gridSize; j++) {
                 const pressure = pa[grid.getIndex(i,j)]
                 const hex = Math.log(pressure+1)*33+20*(Math.random()-0.5)/2
-                p.fill(hex,hex,hex)
-                p.stroke(hex,hex,hex)
+                const red = pressure > 0 ? Math.log(Math.abs(pressure)+1)*33+20*(Math.random()-0.5)/2 : 10
+                const blue = pressure < 0 ? Math.log(Math.abs(pressure)+1)*33+20*(Math.random()-0.5)/2 : 10
+
+                p.fill(red,50,blue)
+                p.stroke(red, 50, blue)
                 p.square(gridX+(i)*cellSize, gridY+(j)*cellSize, cellSize)
                 //p.text(Math.round(pa[grid.getIndex(i,j)])+"",gridX+(i+0.5)*cellSize, gridY+(j+0.5)*cellSize )
 
