@@ -19,7 +19,7 @@ let sketch = function(p){
     const cellSize = config.Display.cellSize
     const pane = new Pane();
     const grid = new FluidGrid(gridSize);
-    console.log(grid.forwardPropagation([0.1,0.2,0.1,0.2,-1.0,0.2,0.1,0.2,0.1], [
+/*     console.log(grid.forwardPropagation([0.1,0.2,0.1,0.2,-1.0,0.2,0.1,0.2,0.1], [
         1.4142135623730951,
         1.419506956657839,
         1.0111045970637629,
@@ -29,7 +29,8 @@ let sketch = function(p){
         1.0111045970637629,
         1.028767053557528,
         0.3320945382380045])
-    )
+    ) */
+
 
     let redDyeLocations = []
     let points = []
@@ -129,6 +130,7 @@ let sketch = function(p){
             }
 
             if(p.mouseButton.right){
+                console.log(grid.calculatenegativeDivergence())
                 //console.log("pressure added")
                 //grid.addPressure((p.mouseX-gridX)/cellSize, (p.mouseY-gridY)/cellSize, 100)
 /*               const po = screenToSpace(p.mouseX, p.mouseY)
@@ -162,8 +164,8 @@ let sketch = function(p){
 
             }
             if(p.mouseButton.right){
-                console.log("pressure added")
-                grid.addPressure((p.mouseX-gridX)/cellSize, (p.mouseY-gridY)/cellSize, 100)
+                //console.log("pressure added")
+                //grid.addPressure((p.mouseX-gridX)/cellSize, (p.mouseY-gridY)/cellSize, 100)
 
 
             }
@@ -273,7 +275,7 @@ let sketch = function(p){
     function changeVelocity(prevX, prevY){
         const mouseDirX = p.mouseX-prevX
         const mouseDirY = p.mouseY-prevY
-        const radius = cellSize*1
+        const radius = cellSize*0.5
         const minCol = Math.round((p.mouseX-gridX-radius)/cellSize)
         const maxCol = Math.round((p.mouseX-gridX+radius)/cellSize)
         const minRow = Math.round((p.mouseY-gridY-radius)/cellSize)

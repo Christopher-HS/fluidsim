@@ -1,4 +1,5 @@
 import Vector2D from "./Vector2D.js";
+import { absoluteMax, add, dot, scalarMult } from "./solvers.js";
 export default class FluidGrid{
     animationFrameHandle
 
@@ -45,11 +46,12 @@ export default class FluidGrid{
             
         }
 
-        this.negativeDivergence = new Float64Array(gridSize*gridSize)
+        this.bArray = new Float64Array(gridSize*gridSize)
         this.AdiagArray = new Float64Array(gridSize*gridSize)
         this.AxArray = new Float64Array(gridSize*gridSize)
         this.AyArray = new Float64Array(gridSize*gridSize)
         this.EArray = new Float64Array(gridSize*gridSize)
+        
 
 
         for (let i = 0; i < this.hVelArray.length; i++) {
@@ -122,7 +124,7 @@ export default class FluidGrid{
         return i + this.gridSize*j
     }
     getValue(i,j,arr){
-        return i<0||j<0||i>=this.gridSize||j>=this.gridSize ? 1 : arr[i+j*this.gridSize]
+        return i<0||j<0||i>=this.gridSize||j>=this.gridSize ? -1 : arr[i+j*this.gridSize]
     }
 
 
@@ -239,7 +241,7 @@ export default class FluidGrid{
     }
 
     getQuantity(i,j,quantityArray){
-        return quantityArray[this.getIndex(i,j)]
+        return i<0||j<0 || i>=this.gridSize || j>=this.gridSize ? 0 : this.quantityArray[i+j*this.gridSize]
     }
 
 
@@ -269,11 +271,30 @@ export default class FluidGrid{
     }
 
 
-    PCGAlgo(){
-        const pressureArray = new Float64Array(this.gridSize*this.gridSize)
+    PCGAlgo(tolerance){
+        let p = new Float64Array(this.gridSize*this.gridSize)
+        let r = new Float64Array(this.gridSize*this.gridSize)
+        let z = this.applyPrecondtioner(this.bArray, this.calculatePreconditioner(0.97,0.25))
+        const s = [...z]
+        let sigma = dot(z,r)
+        const maxIter = 200
+        for (let i = 0; i < maxIter; i++) {
+            z =  this.applyA(s)
+            const alpha = sigma/dot(z,s)
+            p = add(p, scalarMult(alpha, s))
+            r = add(p, scalarMult(-alpha, z))
+            if(absoluteMax(r)<=tolerance){return p}
+            z = this.applyPrecondtioner(r)
+            const newSigma = dot(z,r)
+            const beta = newSigma/sigma
+            s = add(z, scalarMult(beta, s))
+            sigma = newSigma
+        }
         
 
     }
+
+
 
     pressureGradientUpdate(){
         for (let j = 0; j < this.gridSize; j++) {
@@ -303,16 +324,20 @@ export default class FluidGrid{
         }
     }
 
-    negativeDivergence(){
+    calculateNegativeDivergence(){
+        const b = new Float64Array(this.gridSize*this.gridSize)
         for (let j = 0; j < this.gridSize; j++) {
             for (let i = 0; i < this.gridSize; i++) {
                 if(this.cellLabels[this.getIndex(i,j)]==this.cellLabelsEnum.fluid){
-                    this.negativeDivergence[this.getIndex(i,j)] = -(this.getQuantity(i+1,j,this.hVelArray)-this.getQuantity(i,j,this.hVelArray
-                        +this.getQuantity(i,j+1, this.vVelArray))-this.getQuantity(i,j,this.vVelArray))
+                    console.log("right: ", this.getQuantity(i+1,j,this.hVelArray))
+                    console.log("left: ", this.getQuantity(i+1,j,this.hVelArray))
+                    b[this.getIndex(i,j)] = -(this.getQuantity(i+1,j,this.hVelArray)-this.getQuantity(i,j,this.hVelArray)
+                        +this.getQuantity(i,j+1, this.vVelArray)-this.getQuantity(i,j,this.vVelArray))
                 }
             }
             
         }
+        return b
     }
 
     setupAMatrix(){
@@ -345,41 +370,105 @@ export default class FluidGrid{
     }
 
 
-    forwardPropagation(r, E){
+    forwardSubstitution(r, precon){
         const q = new Float64Array(E.length)
         for (let j = 0; j < this.gridSize; j++) {
             for (let i = 0; i < this.gridSize; i++) {
-                q[this.getIndex(i,j)] = (r[this.getIndex(i,j)]-(this.Ax(i-1, j)*this.getValue(i-1,j,q))-(this.Ay(i,j-1)*this.getValue(i,j-1,q)))/E[this.getIndex(i,j)]
+                q[this.getIndex(i,j)] = ( this.getQuantity(i,j,r) - (this.Ax(i-1, j)*this.getQuantity(i-1,j,q) ) - (this.Ay(i,j-1)*this.getQuantity(i,j-1,q))) * this.getQuantity(i,j,precon)
             }
             
         }
         return q
     }
+    backwardsSubstitution(q, precon){
+        const p = new Float64Array(E.length)
+        for (let j = this.gridSize; j >= 0; j--) {
+            for (let i = this.gridSize; i >= 0; i--) {
+                p[this.getIndex(i,j)] = (this.getQuantity(i,j,q) - (AxN(i+1, j, AX)*this.getQuantity(i+1,j,p)) - (AyN(i,j+1, AY)*this.getQuantity(i,j+1,p)))*this.getQuantity(i,j,precon)
+            }
+        }
+        return p
+    }
 
+    calculatePreconditioner(tuningConstant, safetyConstant){
+        const eArr = new Float64Array(Ad.length)
+        for (let j = 0; j < Math.sqrt(Ad.length); j++) {
+            for (let i = 0; i < Math.sqrt(Ad.length); i++) {
+            
+                const fract1 = Ax(i-1,j)*E(i-1,j)
+                const fract2 = Ay(i,j-1)*E(i, j-1)
+                const E1 = E(i-1,j)
+                const E2 = E(i, j-1)
+                let e = Adiag(i,j) 
+                    - fract1*fract1
+                    - fract2*fract2
+                    +tuningConstant*(- Ax(i-1,j)*Ay(i-1, j)*(E1*E1)
+                    - Ay(i,j-1)*Ax(i,j-1)*(E2*E2)
+                    )
 
-    calculatePreconditioner(){
+                if(e<safetyConstant*Adiag(i,j)){
+                    e = Adiag(i,j)
+                }
+                eArr[this.getIndex(i,j)] = 1/Math.sqrt(e)
+            }
+        }
+        return eArr
+    }
+
+    applyPrecondtioner(residual,){
+        const q = this.forwardSubstitution(residual, precon)
+        const z = this.backwardsSubstitution(q, precon)
+        return z
+    }
+
+    applyA(s){
+        const z = new Float64Array(this.gridSize*this.gridSize)
         for (let j = 0; j < this.gridSize; j++) {
             for (let i = 0; i < this.gridSize; i++) {
-                if(this.cellLabels[this.getIndex(i,j)]==this.cellLabelsEnum.fluid){
-                    const t1 = this.Ax(i-1,j)
-                    //let e = this.Adiag(i,j)-
-                }
+                z[this.getIndex(i,j)] = this.Adiag(i,j)*this.Sdiag(i,j,s)
+                    +this.Ax(i,j)*this.Sx(i,j,s)
+                    +this.AxN(i,j)*this.SxN(i,j,s)
+                    +this.Ay(i,j)*this.Sy(i,j,s)
+                    +this.AyN(i,j)*this.SyN(i,j,s)
                 
             }
             
         }
+        return z
     }
 
-    
-
+    E(i,j){
+        return i<0||j<0 || i>=this.gridSize || j>=this.gridSize ? 0 : this.EArray[i+j*this.gridSize]
+    }
     Ay(i,j){
         return i<0||j<0 || i>=this.gridSize || j>=this.gridSize ? 0 : this.AyArray[i+j*this.gridSize]
+    }
+    Sy(i,j,s){
+        return i<0||j<0 || i>=this.gridSize || j>=this.gridSize ? 0 : this.s[i+j*this.gridSize]
+    }
+    AyN(i,j){
+        return i<0||j<0 ||i>=this.gridSize||j>=this.gridSize ? 0 : Ay(i,j-1)
+    }
+    SyN(i,j,s){
+        return i<0||j<0 || i>=this.gridSize || j>=this.gridSize ? 0 : Sy(i,j-1)
     }
     Adiag(i,j){
         return i<0||j<0 || i>=this.gridSize || j>=this.gridSize ? 0 : this.AdiagArray[i+j*this.gridSize]
     }
+    Sdiag(i,j,s){
+        return i<0||j<0 || i>=this.gridSize || j>=this.gridSize ? 0 : this.s[i+j*this.gridSize]
+    }
     Ax(i,j){
         return i<0||j<0 || i>=this.gridSize || j>=this.gridSize ? 0 : this.AxArray[i+j*this.gridSize]
+    }
+    Sx(i,j,s){
+        return i<0||j<0 || i>=this.gridSize || j>=this.gridSize ? 0 : this.s[i+j*this.gridSize]
+    }
+    AxN(i,j){
+        return i<0||j<0 ||i>=this.gridSize||j>=this.gridSize ? 0 : Ax(i-1,j)
+    }
+    SxN(i,j,s){
+        return i<0||j<0 || i>=this.gridSize || j>=this.gridSize ? 0 : Sx(i-1,j)
     }
 
 

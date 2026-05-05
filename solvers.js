@@ -44,11 +44,11 @@ function transpose(A) {
 
 function Ay_(i,j,arr){
     const n = i+j*Math.sqrt(arr.length)
-    return i<0||j<0 ||i>=Math.sqrt(arr.length)||j>=Math.sqrt(arr.lenth) ? 0 : arr[n]
+    return i<0||j<0 || i>=Math.sqrt(arr.length) || j>=Math.sqrt(arr.lenth) ? 0 : arr[n]
 }
 function AyN_(i,j, arr){
     const n = i+j*Math.sqrt(arr.length)
-    return i<0||j<0 ||i>=Math.sqrt(arr.length)||j>=Math.sqrt(arr.lenth) ? 0 : Ay(i-1,j)
+    return i<0||j<0 ||i>=Math.sqrt(arr.length)||j>=Math.sqrt(arr.lenth) ? 0 : Ay_(i,j-1, arr)
 }
 function Adiag(i,j, arr){
     const n = i+j*Math.sqrt(arr.length)
@@ -60,7 +60,7 @@ function Ax_(i,j, arr){
 }
 function AxN_(i,j, arr){
     const n = i+j*Math.sqrt(arr.length)
-    return i<0||j<0 ||i>=Math.sqrt(arr.length)||j>=Math.sqrt(arr.lenth) ? 0 : Ax_(i-1,j)
+    return i<0||j<0 ||i>=Math.sqrt(arr.length)||j>=Math.sqrt(arr.lenth) ? 0 : Ax_(i-1,j, arr)
 }
 
 function getE(i,j,E){
@@ -71,22 +71,26 @@ function getE(i,j,E){
 
 
 
-function calculateE(Ad, Ay, Ax, tuningConstant){
+function calculateE(Ad, Ay, Ax, tuningConstant, safetyConstant){
     const E = new Float64Array(Ad.length)
     for (let j = 0; j < Math.sqrt(Ad.length); j++) {
         for (let i = 0; i < Math.sqrt(Ad.length); i++) {
         
-            const fract1 = Ax_(i-1,j, Ax)/getE(i-1,j,E)
-            const fract2 = Ay_(i,j-1, Ay)/getE(i, j-1,E)
+            const fract1 = Ax_(i-1,j, Ax)*getE(i-1,j,E)
+            const fract2 = Ay_(i,j-1, Ay)*getE(i, j-1,E)
             const E1 = getE(i-1,j,E)
             const E2 = getE(i, j-1,E)
-            E[i +j*Math.sqrt(Ad.length)] = 
-            Math.sqrt(Adiag(i,j, Ad) 
-            - fract1*fract1
-            - fract2*fract2
-            
-            +tuningConstant*(- Ax_(i-1,j, Ax)*Ay_(i-1, j, Ay)/(E1*E1)
-            - Ay_(i,j-1,Ay)*Ax_(i,j-1, Ax)/(E2*E2)))
+            let e = Adiag(i,j, Ad) 
+                - fract1*fract1
+                - fract2*fract2
+                +tuningConstant*(- Ax_(i-1,j, Ax)*Ay_(i-1, j, Ay)*(E1*E1)
+                - Ay_(i,j-1,Ay)*Ax_(i,j-1, Ax)*(E2*E2)
+                )
+
+            if(e<safetyConstant*Adiag(i,j,Ad)){
+                e = Adiag(i,j,Ad)
+            }
+            E[i +j*Math.sqrt(Ad.length)] = 1/Math.sqrt(e)
 
             /* console.log("(",i+", "+j+")")
             console.log("t1: ", Adiag(i,j, Ad) )
@@ -103,12 +107,11 @@ function calculateE(Ad, Ay, Ax, tuningConstant){
     }
     return E
 }
-function forwardPropagation(r, E, AY, AX){
+function forwardSubstitution(r, E, AY, AX){
     const q = new Float64Array(E.length)
     for (let j = 0; j < 3; j++) {
         for (let i = 0; i < 3; i++) {
-            q[i+j*3] = (r[i+j*3]-(Ax_(i-1, j, AX)*getE(i-1,j,q))-(Ay_(i,j-1, AY)*getE(i,j-1,q)))/E[i+j*3]
-            //console.log("r: ", r[i+j*3], "t1: ")
+            q[i+j*3] = (r[i+j*3]-(Ax_(i-1, j, AX)*getE(i-1,j,q))-(Ay_(i,j-1, AY)*getE(i,j-1,q)))*E[i+j*3]
         }
         
     }
@@ -116,19 +119,67 @@ function forwardPropagation(r, E, AY, AX){
 
 }
 
-function calculatePreconditioner(AD, AY, AX){
-
+function backwardsSubstitution(q, E, AY,AX){
+    const p = new Float64Array(E.length)
+    for (let j = 2; j >= 0; j--) {
+        for (let i = 2; i >= 0; i--) {
+            p[i+j*3] = (q[i+j*3]-(AxN_(i+1, j, AX)*getE(i+1,j,p))-(AyN_(i,j+1, AY)*getE(i,j+1,p)))*E[i+j*3]
+        }
+        
+    }
+    return p
 }
 
+
+
+export function dot(v1, v2){
+    if(v1.length!=v2.length){
+        console.log("vectors must be same size")
+        return
+    }
+    let sum = 0
+    for (let i = 0; i < v1.length; i++) {
+        sum+=v1[i]*v2[i]
+        
+    }
+    return sum
+}
+
+export function scalarMult(scalar, A){
+    const res = new Float64Array(A.length)
+    for (let i = 0; i < A.length; i++) {
+        res[i] = scalar*A[i]
+    }
+    return res
+}
+
+export function add(A,B){
+    const res = new Float64Array(A.length)
+    for (let i = 0; i < A.length; i++) {
+        res[i] = A[i]+B[i]
+    }
+    return res
+}
+
+export function absoluteMax(r){
+    let max = r[0]
+    for (let i = 1; i < r.length; i++) {
+        max = r[i]>max ? r[i]: max
+        
+    }
+    return max
+}
 
 const AD = [2,3,2,3,4,3,2,3,2]
 const AX = [-1,-1,0,-1,-1,0,-1,-1,0]
 const AY = [-1,-1,-1,-1,-1,-1,0,0,0]
 const b  = [0.1,0.2,0.1,0.2,-1.0,0.2,0.1,0.2,0.1]
 //calculateE(AD, AY,AX)
-const E = calculateE(AD, AY,AX, 0.97)
-const forward = forwardPropagation(b, E, AY, AX)
+const E = calculateE(AD, AY,AX, 0.97, 0.25)
+const forward = forwardSubstitution(b, E, AY, AX)
+const backwards = backwardsSubstitution(forward, E, AY, AX)
 console.log(forward)
+console.log(backwards)
 console.log(E)
 //console.log(diagonal(A))
 //console.log(lowerTriangle(A))
