@@ -10,7 +10,7 @@ let sketch = function(p){
     let prevMouse = []
     const flags = {
         displayingVelocity : true,
-        persistentDye: true
+        persistentDye: false
     }
     const gridX = config.Display.gridX
     const gridY = config.Display.gridY
@@ -125,21 +125,21 @@ let sketch = function(p){
         if(isOnGrid(p.mouseX, p.mouseY)){
             console.log(p.mouseButton.center)
             if(flags.persistentDye && p.mouseButton.center){
-                //redDyeLocations.push([(p.mouseX-gridX)/30, (p.mouseY-gridY)/30])
+                redDyeLocations.push([(p.mouseX-gridX)/30, (p.mouseY-gridY)/30])
             }
 
             if(p.mouseButton.right){
-                grid.project()
+                //grid.project()
                 //console.log("pressure added")
                 //grid.addPressure((p.mouseX-gridX)/cellSize, (p.mouseY-gridY)/cellSize, 100)
-/*               const po = screenToSpace(p.mouseX, p.mouseY)
+/*                 const po = screenToSpace(p.mouseX, p.mouseY)
                 const po1 = [floorToNearest(p.mouseX, cellSize, gridX),floorToNearest(p.mouseY, cellSize, gridY)+cellSize/2 ]
                 console.log(po)
                 points.push([po1[0],po1[1]])
                 console.log("hor point: "+[Math.floor(po[0]), Math.floor(po[1])])
-                //const ad = grid.advectVelocity_(Math.floor(po[0]), Math.floor(po[1]),grid.hVelArray)[1]
-                const ad = [Math.floor(po[0]), Math.floor(po[1])+0.5]
-                console.log("value at point: ", grid.getQuantity(Math.floor(po[0]), Math.floor(po[1]),grid.hVelArray))
+                const ad = grid.advectVelocity_(Math.floor(po[0]), Math.floor(po[1]),grid.hVelArray)[1]
+                const ad2 = [Math.floor(po[0]), Math.floor(po[1])+0.5]
+                console.log("value at point: ", grid.hVelArray[grid.getIndexH(Math.floor(po[0]), Math.floor(po[1]))])
 
                 console.log("advected point: ",ad)
                 const [interp, [p12, p22, p11, p21]] = grid.billinearInterpolateVelocity(ad[0], ad[1], grid.hVelArray)
@@ -148,7 +148,7 @@ let sketch = function(p){
                 points.push([gridX+p12[0]*cellSize,gridY+p12[1]*cellSize])
                 points.push([gridX+p22[0]*cellSize,gridY+p22[1]*cellSize])
                 points.push([gridX+p11[0]*cellSize,gridY+p11[1]*cellSize])
-                points.push([gridX+p21[0]*cellSize,gridY+p21[1]*cellSize]) */
+                points.push([gridX+p21[0]*cellSize,gridY+p21[1]*cellSize])  */
 
             }
         }
@@ -171,16 +171,19 @@ let sketch = function(p){
             if(p.mouseButton.center){
                 console.log("added red dye")
                 grid.addRedDye((p.mouseX-gridX)/cellSize, (p.mouseY-gridY)/cellSize, 100)
+                grid.addRedDye((p.mouseX-gridX)/cellSize, (p.mouseY-gridY)/cellSize, 100)
 
             }
 
         }
-        prevMouse = [p.mouseX, p.mouseY]      
+        prevMouse = [p.mouseX, p.mouseY]   
+        //console.log(prevMouse)
+   
         drawColour()
 
 
         if(flags.displayingVelocity){
-            drawVelocityVectors(1.5)
+            drawVelocityVectors(1)
 
         }
         if(flags.persistentDye){
@@ -229,7 +232,9 @@ let sketch = function(p){
                 break
             case " ":
 
-                const originalPoint = [Math.floor((p.mouseX-gridX)/cellSize), Math.floor((p.mouseY-gridY)/cellSize)]
+                console.log(grid.hVelArray)
+                console.log(grid.vVelArray)
+/*                 const originalPoint = [Math.floor((p.mouseX-gridX)/cellSize), Math.floor((p.mouseY-gridY)/cellSize)]
                 points.push([originalPoint[0]*cellSize+gridX+cellSize/2, originalPoint[1]*cellSize+gridY])
                 //console.log("X: "+Math.floor((p.mouseX-gridX)/30))
                 //console.log("Y: "+Math.floor((p.mouseY-gridY)/30))
@@ -239,7 +244,7 @@ let sketch = function(p){
                 points.push([newPoint[0]*cellSize+gridX, newPoint[1]*cellSize+gridY])
                 const vel = res[0]
                 console.log(vel)
-                console.log(newPoint)
+                console.log(newPoint) */
 
 
                 break
@@ -279,18 +284,25 @@ let sketch = function(p){
     function changeVelocity(prevX, prevY){
         const mouseDirX = p.mouseX-prevX
         const mouseDirY = p.mouseY-prevY
-        const radius = cellSize*0.25
+
+        //console.log(mouseDirX)
+        const radius = cellSize*1
         const minCol = Math.round((p.mouseX-gridX-radius)/cellSize)
         const maxCol = Math.round((p.mouseX-gridX+radius)/cellSize)
         const minRow = Math.round((p.mouseY-gridY-radius)/cellSize)
         const maxRow = Math.round((p.mouseY-gridY+radius)/cellSize)
         if(Math.abs(mouseDirX)>0.2 || Math.abs(mouseDirY)>0.2){
-            for (let j = Math.max(minRow,1); j <= Math.min(maxRow, gridSize-1); j++) {
-                for (let i = Math.max(minCol,1); i <= Math.min(maxCol, gridSize-1); i++) {
+            for (let j = Math.max(minRow,0); j <= Math.min(maxRow, gridSize-1); j++) {
+                for (let i = Math.max(minCol,0); i <= Math.min(maxCol, gridSize-1); i++) {
                     const index = grid.getIndex(i,j)
-                    const strength = 0.25
-                    grid.hVelArray[index] = grid.hVelArray[index]+p.lerp(grid.hVelArray[index], mouseDirX,strength)
-                    grid.vVelArray[index] = grid.vVelArray[index]+p.lerp(grid.vVelArray[index], mouseDirY,strength)
+                    const strength = 0.1
+                    //console.log("lerp i: ",grid.getIndexH(i,j))
+                    
+                    const dx = p.lerp(grid.hVelArray[grid.getIndexH(i,j)], mouseDirX,strength)/5
+                
+                    const dy = p.lerp(grid.vVelArray[index], mouseDirY,strength)/5
+                    grid.hVelArray[grid.getIndexH(i,j)] = dx+grid.hVelArray[grid.getIndexH(i,j)]
+                    grid.vVelArray[index] = dy+grid.vVelArray[index]+dy
                     
                 }
                 
@@ -306,7 +318,7 @@ let sketch = function(p){
     function drawVelocity(){
         for (let j = 0; j < gridSize; j++) {
             for (let i = 0; i < gridSize-1; i++) {
-                const hVel = (grid.hVelArray[grid.getIndex(i,j)]+grid.hVelArray[grid.getIndex(i+1,j)])/2
+                const hVel = (grid.hVelArray[grid.getIndexH(i,j)]+grid.hVelArray[grid.getIndexH(i+1,j)])/2
                 const vVel = (grid.vVelArray[grid.getIndex(i,j)]+grid.vVelArray[grid.getIndex(i+1,j)])/2
                 
                 let rHex = 0
@@ -342,7 +354,7 @@ let sketch = function(p){
         p.fill(255,255,255)
         drawHEdges(grid)
         drawVEdges(grid)
-        drawGridLabels()
+        //drawGridLabels()
  
     }
 
@@ -387,7 +399,7 @@ let sketch = function(p){
     function drawHVectors(scale){
         for (let j = 0; j < gridSize; j++) {
             for (let i = 0; i < gridSize+1; i++) {
-                const h = grid.hVelArray[j*gridSize+i]
+                const h = grid.hVelArray[grid.getIndexH(i,j)]
                 if(h){
                     p.line(gridX+cellSize*i, gridY+(j+0.5)*cellSize,gridX+cellSize*i+h*scale, gridY+(j+0.5)*cellSize) 
 
@@ -451,8 +463,8 @@ let sketch = function(p){
     function drawDye(){
         const blueDyeArr= grid.blueDyeArray
         const redDyeArr= grid.redDyeArray
-        for (let i = 0; i < gridSize; i++) {
-            for (let j = 0; j < gridSize; j++) {
+        for (let j = 0; j < gridSize; j++) {
+            for (let i = 0; i < gridSize; i++) {
                 const blueDye = blueDyeArr[grid.getIndex(i,j)]
                 const redDye = redDyeArr[grid.getIndex(i,j)]
                 //console.log(redDye)
