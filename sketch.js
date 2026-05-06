@@ -159,13 +159,13 @@ let sketch = function(p){
         if(p.mouseIsPressed && isOnGrid(p.mouseX, p.mouseY)){
             if(p.mouseButton.left){
                 changeVelocity(prevMouse[0], prevMouse[1])
-                console.log("changed")
 
             }
             if(p.mouseButton.right){
                 //console.log("pressure added")
                 //grid.addPressure((p.mouseX-gridX)/cellSize, (p.mouseY-gridY)/cellSize, 100)
-
+                console.log("blue red dye")
+                grid.addBlueDye((p.mouseX-gridX)/cellSize, (p.mouseY-gridY)/cellSize, 100)
 
             }
             if(p.mouseButton.center){
@@ -191,7 +191,7 @@ let sketch = function(p){
             }
         }
 
-        drawGrid(grid)
+        //drawGrid(grid)
 
         
 
@@ -253,7 +253,8 @@ let sketch = function(p){
     function drawColour(){
 
         //drawPressure()
-        drawRedDye()
+        //drawVelocity()
+        drawDye()
 /*         const redDyeArr = grid.redDyeArray
         const pressureArr = grid.pressureArray
         
@@ -284,12 +285,12 @@ let sketch = function(p){
         const minRow = Math.round((p.mouseY-gridY-radius)/cellSize)
         const maxRow = Math.round((p.mouseY-gridY+radius)/cellSize)
         if(Math.abs(mouseDirX)>0.2 || Math.abs(mouseDirY)>0.2){
-            for (let j = Math.max(minRow,0); j <= Math.min(maxRow, gridSize-1); j++) {
-                for (let i = Math.max(minCol,0); i <= Math.min(maxCol, gridSize-1); i++) {
+            for (let j = Math.max(minRow,1); j <= Math.min(maxRow, gridSize-1); j++) {
+                for (let i = Math.max(minCol,1); i <= Math.min(maxCol, gridSize-1); i++) {
                     const index = grid.getIndex(i,j)
-                    const strength = 0.9
-                    grid.hVelArray[index] = (1+strength)*p.lerp(grid.hVelArray[index], mouseDirX,strength)
-                    grid.vVelArray[index] = (1+strength)*p.lerp(grid.vVelArray[index], mouseDirY,strength)
+                    const strength = 0.25
+                    grid.hVelArray[index] = grid.hVelArray[index]+p.lerp(grid.hVelArray[index], mouseDirX,strength)
+                    grid.vVelArray[index] = grid.vVelArray[index]+p.lerp(grid.vVelArray[index], mouseDirY,strength)
                     
                 }
                 
@@ -300,6 +301,38 @@ let sketch = function(p){
 
 
 
+    }
+
+    function drawVelocity(){
+        for (let j = 0; j < gridSize; j++) {
+            for (let i = 0; i < gridSize-1; i++) {
+                const hVel = (grid.hVelArray[grid.getIndex(i,j)]+grid.hVelArray[grid.getIndex(i+1,j)])/2
+                const vVel = (grid.vVelArray[grid.getIndex(i,j)]+grid.vVelArray[grid.getIndex(i+1,j)])/2
+                
+                let rHex = 0
+                let gHex = 0
+                let bHex = 0
+                const f = (v,max)=>{
+                    const x=Math.max(0,Math.min(max,v))
+                    return 255*Math.sqrt(x/max)
+
+                }
+                const max = 1
+                rHex = hVel > 0 ? f(hVel, max): 0
+                bHex = hVel < 0 ? f(-hVel, max): 0
+                rHex += vVel > 0 ? f(vVel, max): 0
+                gHex = vVel > 0 ? f(vVel, max): 0
+                gHex += vVel < 0 ? f(-vVel, max): 0
+
+
+
+                p.fill(rHex,gHex,bHex)
+                p.stroke(rHex,gHex,bHex)
+                p.square(gridX+(i)*cellSize, gridY+(j)*cellSize, cellSize)
+                
+            }
+            
+        }
     }
 
     
@@ -396,18 +429,15 @@ let sketch = function(p){
         }
 
     }
-
-    function drawPressure(){
-        const pa = grid.pressureArray
+    function drawBlueDye(){
+        const blueDyeArr= grid.blueDyeArray
         for (let i = 0; i < gridSize; i++) {
             for (let j = 0; j < gridSize; j++) {
-                const pressure = pa[grid.getIndex(i,j)]
-                const hex = Math.log(pressure+1)*33+20*(Math.random()-0.5)/2
-                const red = pressure > 0 ? Math.log(Math.abs(pressure)+1)*33+20*(Math.random()-0.5)/2 : 10
-                const blue = pressure < 0 ? Math.log(Math.abs(pressure)+1)*33+20*(Math.random()-0.5)/2 : 10
-
-                p.fill(red,50,blue)
-                p.stroke(red, 50, blue)
+                const blueDye = blueDyeArr[grid.getIndex(i,j)]
+                //console.log(redDye)
+                const hex = Math.log(blueDye+1)*33+20*(Math.random()-0.5)/2
+                p.fill(0,0,hex)
+                p.stroke(hex,0,hex)
                 p.square(gridX+(i)*cellSize, gridY+(j)*cellSize, cellSize)
                 //p.text(Math.round(pa[grid.getIndex(i,j)])+"",gridX+(i+0.5)*cellSize, gridY+(j+0.5)*cellSize )
 
@@ -415,6 +445,57 @@ let sketch = function(p){
             }
             
         }
+
+    }
+
+    function drawDye(){
+        const blueDyeArr= grid.blueDyeArray
+        const redDyeArr= grid.redDyeArray
+        for (let i = 0; i < gridSize; i++) {
+            for (let j = 0; j < gridSize; j++) {
+                const blueDye = blueDyeArr[grid.getIndex(i,j)]
+                const redDye = redDyeArr[grid.getIndex(i,j)]
+                //console.log(redDye)
+                const bHex = Math.log(blueDye+1)*33+1*(Math.random()-0.5)
+                const rHex = Math.log(redDye+1)*33+1*(Math.random()-0.5)
+                p.fill(rHex,0,bHex)
+                p.stroke(rHex,0,bHex)
+                p.square(gridX+(i)*cellSize, gridY+(j)*cellSize, cellSize)
+                //p.text(Math.round(pa[grid.getIndex(i,j)])+"",gridX+(i+0.5)*cellSize, gridY+(j+0.5)*cellSize )
+
+                
+            }
+            
+        }
+    }
+
+    function drawPressure(){
+        const pa = grid.pressureArray
+
+        for (let i = 0; i < gridSize; i++) {
+            for (let j = 0; j < gridSize; j++) {
+                
+
+                const pressure = pa[grid.getIndex(i,j)]
+                const f = (p,max)=>{
+                    const x=Math.max(0,Math.min(max,p))
+                    return 255*Math.sqrt(x/max)
+
+                }
+                const max = 2
+                const red = pressure > 0 ? f(pressure,max) : 0
+                const blue = pressure < 0 ? f(-pressure,max) : 0
+
+                p.fill(red,0,blue)
+                p.stroke(red, 0, blue)
+                p.square(gridX+(i)*cellSize, gridY+(j)*cellSize, cellSize)
+                //p.text(Math.round(pa[grid.getIndex(i,j)])+"",gridX+(i+0.5)*cellSize, gridY+(j+0.5)*cellSize )
+
+                
+            }
+            
+        }
+
         
     }
     

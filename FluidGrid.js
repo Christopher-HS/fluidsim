@@ -5,12 +5,12 @@ import { loadConfig } from "./util.js";
 export default class FluidGrid{
     animationFrameHandle
 
-    dx = 30
+
     gridSize;
     g = 9.81 // m/s
-    dt = 10; // ms
-    scale = 1/this.dx; 
-    lastTime = 0
+    dt = 500; // ms
+    PGCtolerance
+    PGCMaxIter
     initialRedDyeArray;
     initialPressureArray;
     initialhVelArray;
@@ -30,10 +30,17 @@ export default class FluidGrid{
     constructor(gridSize){
         this.gridSize = gridSize
         this.redDyeArray = new Float64Array(gridSize*gridSize)
+        this.blueDyeArray = new Float64Array(gridSize*gridSize)
         this.pressureArray = new Float64Array(gridSize*gridSize)
         this.hVelArray = new Float64Array(gridSize*(gridSize+1))
         this.vVelArray = new Float64Array(gridSize*(gridSize+1))
-
+        loadConfig().then((config)=>{
+            //console.log(config)
+            this.dt = config.Simulation.timestep
+            this.PGCtolerance = config.Simulation.PCG.tolerance
+            this.PGCMaxIter = config.Simulation.PCG.maxiterations
+        })
+        
         
 
 
@@ -58,13 +65,9 @@ export default class FluidGrid{
         this.AyArray = new Float64Array(gridSize*gridSize)
         this.EArray = new Float64Array(gridSize*gridSize)
         this.setupAMatrix()
-        console.log(this.check())
-        console.log(this.AxArray)
-        console.log(this.AdiagArray)
-        console.log(this.AyArray)
 
-        this.AdiagArray[this.gridSize+1] += 1
-        this.AdiagArray[2*this.gridSize-2] += 1
+
+
 
 
         for (let i = 0; i < this.hVelArray.length; i++) {
@@ -75,6 +78,7 @@ export default class FluidGrid{
         for (let i = 0; i < this.pressureArray.length; i++) {
             this.pressureArray[i]= 0
             this.redDyeArray[i] = 0
+            this.blueDyeArray[i] = 0
             
         }
         //console.log(this.redDyeArray)
@@ -95,10 +99,13 @@ export default class FluidGrid{
         this.animationFrameHandle = undefined
         
         this.hVelArray = this.advectVelocity(this.hVelArray)
+
         this.vVelArray = this.advectVelocity(this.vVelArray)
         this.project()
+
         //this.pressureArray = this.advectQ(this.pressureArray)
         this.redDyeArray = this.advectQ(this.redDyeArray)
+        this.blueDyeArray = this.advectQ(this.blueDyeArray)
         //console.log(this.pressureArray)
         iter && this.start()
     }
@@ -108,6 +115,7 @@ export default class FluidGrid{
         this.vVelArray = [...this.initialvVelArray]
         this.pressureArray = [...this.initialPressureArray]
         this.redDyeArray = [...this.initialRedDyeArray]
+        this.blueDyeArray = [...this.initialRedDyeArray]
     }
     start(){
         if (!this.animationFrameHandle) {
@@ -126,6 +134,9 @@ export default class FluidGrid{
         this.redDyeArray[this.getIndex(Math.floor(x),Math.floor(y))]+=amount
     }
 
+    addBlueDye(x,y,amount){
+        this.blueDyeArray[this.getIndex(Math.floor(x),Math.floor(y))]+=amount
+    }
     addPressure(x,y,amount){
         this.pressureArray[this.getIndex(Math.floor(x),Math.floor(y))]+=amount
     }
@@ -148,7 +159,7 @@ export default class FluidGrid{
 
         for (let j = 1; j < this.gridSize-1; j++) {
             for (let i = 1; i < this.gridSize-1; i++) {
-                const ad = this.advectVelocity_(i, j, velocity)[0]
+                const ad = this.advectVelocity_(i, j, velocity)
                 nextQuantity[this.getIndex(i,j)] = ad
 
                 
@@ -201,12 +212,10 @@ export default class FluidGrid{
     advectQ_(i,j, quantity){
         const x = i+0.5
         const y = j+0.5
-        const posxMid = x - 0.5*this.dt/1000*this.billinearInterpolateVelocity(x,y,this.hVelArray)[0]
-        const posyMid = y - 0.5*this.dt/1000*this.billinearInterpolateVelocity(x,y,this.vVelArray)[0]
-        const xp = x - this.dt/1000*this.billinearInterpolateVelocity(posxMid, posyMid, this.hVelArray)[0]
-        const yp = y - this.dt/1000*this.billinearInterpolateVelocity(posxMid, posyMid, this.vVelArray)[0]
-
-        console.log(this.billinearInterpolateQ(xp,yp, quantity))
+        const posxMid = x - 0.5*this.dt/1000*this.billinearInterpolateVelocity(x,y,this.hVelArray)
+        const posyMid = y - 0.5*this.dt/1000*this.billinearInterpolateVelocity(x,y,this.vVelArray)
+        const xp = x - this.dt/1000*this.billinearInterpolateVelocity(posxMid, posyMid, this.hVelArray)
+        const yp = y - this.dt/1000*this.billinearInterpolateVelocity(posxMid, posyMid, this.vVelArray)
         return this.billinearInterpolateQ(xp,yp, quantity)
 
 
@@ -229,16 +238,18 @@ export default class FluidGrid{
         const x1 = x-this.dt/1000*this.getQuantity(i,j, this.hVelArray)
         const y1 = y-this.dt/1000*this.getQuantity(i,j, this.vVelArray)
 
+        const bix = this.billinearInterpolateVelocity(x1, y1, this.hVelArray)
+        const biy = this.billinearInterpolateVelocity(x1, y1, this.vVelArray)
+        const x2 = x-this.dt/1000*(0.75*this.getQuantity(i,j, this.hVelArray)+0.25*bix)
+        const y2 = y-this.dt/1000*(0.75*this.getQuantity(i,j, this.vVelArray)+0.25*biy)
 
-        const x2 = x-this.dt/1000*(0.75*this.getQuantity(i,j, this.hVelArray)+0.25*this.billinearInterpolateVelocity(x1, y1, this.hVelArray)[0])
-        const y2 = y-this.dt/1000*(0.75*this.getQuantity(i,j, this.vVelArray)+0.25*this.billinearInterpolateVelocity(x1, y1, this.vVelArray)[0])
+        const bix2 = this.billinearInterpolateVelocity(x2, y2, this.hVelArray)
+        const biy2 = this.billinearInterpolateVelocity(x2, y2, this.vVelArray)
+        const xp = x - this.dt/1000*((2/9)*this.getQuantity(i,j, this.hVelArray)+(1/3)*bix+(4/9)*bix2)
+        const yp = y - this.dt/1000*((2/9)*this.getQuantity(i,j, this.vVelArray)+(1/3)*bix+(4/9)*biy2)
 
 
-        const xp = x - this.dt/1000*((2/9)*this.getQuantity(i,j, this.hVelArray)+(1/3)*this.billinearInterpolateVelocity(x1, y1, this.hVelArray)[0]+(4/9)*this.billinearInterpolateVelocity(x2, y2, this.hVelArray)[0])
-        const yp = y - this.dt/1000*((2/9)*this.getQuantity(i,j, this.vVelArray)+(1/3)*this.billinearInterpolateVelocity(x1, y1, this.vVelArray)[0]+(4/9)*this.billinearInterpolateVelocity(x2, y2, this.vVelArray)[0])
-
-
-        return [this.billinearInterpolateVelocity(xp,yp, velocity)[0], [xp,yp]]
+        return this.billinearInterpolateVelocity(xp,yp, velocity)
     }
     
     billinearInterpolateQ(x,y, currentQuantity){
@@ -281,13 +292,12 @@ export default class FluidGrid{
         const xDiry2 = (x1+1-x)*this.getQuantity(x1-dx,y1-dy,velocity)+(x-x1)*this.getQuantity(x1-dx+1,y1-dy,velocity)
 
 
-        //console.log( "vel: ", (y1+1-y)*xDiry1 + (y-y1)*xDiry2)
-        return [((y-y1)*xDiry1 + (y1+1-y)*xDiry2), [[x1,y1],[x1+1, y1], [x1, y1+1], [x1+1,y1+1]]]
+        return (y-y1)*xDiry1 + (y1+1-y)*xDiry2
     }
 
     project(){
         const precon = this.calculatePreconditioner(0.97, 0.25)
-        const p = this.PCGAlgo(0.001, precon)
+        const p = this.PCGAlgo(this.PGCtolerance, precon)
         this.pressureArray=p
         this.pressureGradientUpdate()
     }
@@ -295,33 +305,26 @@ export default class FluidGrid{
     PCGAlgo(tolerance, precon){
         let p = new Float64Array(this.gridSize*this.gridSize)
         let r = this.calculateNegativeDivergence()
-        console.log("sum of negative divergnce: ",sum(r))
+        console.log(sum(r))
         if(absoluteMax(r)==0){return p}
         let z = this.applyPrecondtioner(r, precon)
         let s = [...z]
         let sigma = dot(z,r)
-        const maxIter = 20
-        for (let i = 0; i < maxIter; i++) {
+        for (let i = 0; i < this.PGCMaxIter; i++) {
             z =  this.applyA(s)
-            console.log("z: ",z)
             const alpha = sigma/dot(z,s)
-            console.log("alpha: ",alpha)
             p = add(p, scalarMult(alpha, s))
             r = add(r, scalarMult(-alpha, z))
             const abMax = absoluteMax(r)
-            console.log("abMax: ",abMax)
             if(abMax<=tolerance){return p}
             z = this.applyPrecondtioner(r, precon)
             const newSigma = dot(z,r)
             const beta = newSigma/sigma
-            console.log("new sig: ", newSigma)
-            console.log("old sig: ", sigma)
-            console.log("beta: ",beta)
             s = add(z, scalarMult(beta, s))
             sigma = newSigma
         }
         //console.log(p)
-        console.log("iteration limit (",maxIter,") exceeded")
+        console.log("iteration limit (",this.PGCMaxIter,") exceeded")
         
         return p
         
@@ -350,7 +353,7 @@ export default class FluidGrid{
                         this.hVelArray[this.getIndex(i,j)] = 0 // solid velocity
                     }
                     else{
-                        this.hVelArray[this.getIndex(i,j)] -= this.dt/100*(this.getQuantity(i,j,this.pressureArray)-this.getQuantity(i-1,j, this.pressureArray))
+                        this.hVelArray[this.getIndex(i,j)] -= this.dt/1000*(this.getQuantity(i,j,this.pressureArray)-this.getQuantity(i-1,j, this.pressureArray))
 
                     }
                 }
@@ -360,7 +363,7 @@ export default class FluidGrid{
                         this.vVelArray[this.getIndex(i,j)] = 0 // solid velocity
                     }
                     else{
-                        this.vVelArray[this.getIndex(i,j)] -= this.dt/100*(this.getQuantity(i,j,this.pressureArray)-this.getQuantity(i,j-1, this.pressureArray))
+                        this.vVelArray[this.getIndex(i,j)] -= this.dt/1000*(this.getQuantity(i,j,this.pressureArray)-this.getQuantity(i,j-1, this.pressureArray))
 
                     }
                 }
