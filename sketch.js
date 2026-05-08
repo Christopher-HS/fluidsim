@@ -6,11 +6,16 @@ const config = await loadConfig();
 
 let sketch = function(p){
 
-    const cursor = [1,1]
     let prevMouse = []
     const flags = {
-        displayingVelocity : true,
-        persistentDye: false
+        displayingVelocity : false,
+
+    }
+    const drawingFlags = {
+        pressure : false,
+        velocity: false,
+        smoke: true,
+        temp: false,
     }
     const gridX = config.Display.gridX
     const gridY = config.Display.gridY
@@ -18,17 +23,7 @@ let sketch = function(p){
     const cellSize = config.Display.cellSize
     const pane = new Pane();
     const grid = new FluidGrid(gridSize);
-/*     console.log(grid.forwardPropagation([0.1,0.2,0.1,0.2,-1.0,0.2,0.1,0.2,0.1], [
-        1.4142135623730951,
-        1.419506956657839,
-        1.0111045970637629,
-        1.419506956657839,
-        1.429917834145357,
-        1.028767053557528,
-        1.0111045970637629,
-        1.028767053557528,
-        0.3320945382380045])
-    ) */
+
 
 
     let redDyeLocations = []
@@ -49,27 +44,9 @@ let sketch = function(p){
             vertical: 0
         }
 
-        pane.addBinding(velocity, 'horizontal')
-        pane.addBinding(velocity, 'vertical')
-        const setVelocityBtn = pane.addButton({
-            title:"set velocity"
-        })
-        setVelocityBtn.on('click', ()=>{
-            for (let i = 0; i < grid.hVelArray.length; i++) {
-                grid.hVelArray[i] = velocity.horizontal
-                grid.vVelArray[i] = velocity.vertical
-                
-            }
-        })
+        
 
-        const clearGridBtn = pane.addButton({
-            title:"clear grid"
-        })
-        clearGridBtn.on('click', ()=>{
-            clearPoints()
-        })
-
-
+        
 
         const startButton = pane.addButton({
             title:"Start"
@@ -98,6 +75,11 @@ let sketch = function(p){
             redDyeLocations = []
             grid.reset()
         })
+        pane.addBinding(drawingFlags, "pressure");
+        pane.addBinding(drawingFlags, "velocity");
+        pane.addBinding(drawingFlags, "smoke");
+        pane.addBinding(drawingFlags, "temp");
+
 
         const toggleVelocityButton = pane.addButton({
             title:"toggle velocity"
@@ -123,15 +105,35 @@ let sketch = function(p){
 
     p.mousePressed = function(){
         if(isOnGrid(p.mouseX, p.mouseY)){
-            console.log(p.mouseButton.center)
-            if(flags.persistentDye && p.mouseButton.center){
-                redDyeLocations.push([(p.mouseX-gridX)/30, (p.mouseY-gridY)/30])
+            //console.log(p.mouseButton.center)
+            if(p.mouseButton.center){
+                grid.gravityEnabled = !grid.gravityEnabled
             }
 
             if(p.mouseButton.right){
                 //grid.project()
                 //console.log("pressure added")
                 //grid.addPressure((p.mouseX-gridX)/cellSize, (p.mouseY-gridY)/cellSize, 100)
+
+/*                 const po = screenToSpace(p.mouseX, p.mouseY)
+                const po1 = [floorToNearest(p.mouseX, cellSize, gridX),floorToNearest(p.mouseY, cellSize, gridY) ]
+                console.log(po)
+                points.push([po1[0]+cellSize/2,po1[1]+cellSize/2])
+                console.log("grid point: "+[Math.floor(po[0]), Math.floor(po[1])])
+                const [[interp, [p00, p10, p01, p11]], ad] = grid.advectQ_(Math.floor(po[0]), Math.floor(po[1]),grid.temperatureArray)
+                //const ad2 = [Math.floor(po[0]), Math.floor(po[1])+0.5]
+                console.log("value at point: ", grid.temperatureArray[grid.getIndex(Math.floor(po[0]), Math.floor(po[1]))])
+
+                console.log("advected point: ",ad)
+                console.log("value at advected point : ",interp)
+                points.push([gridX+p00[0]*cellSize,gridY+p00[1]*cellSize])
+                points.push([gridX+p10[0]*cellSize,gridY+p10[1]*cellSize])
+                points.push([gridX+p01[0]*cellSize,gridY+p01[1]*cellSize])
+                points.push([gridX+p11[0]*cellSize,gridY+p11[1]*cellSize]) */
+
+
+
+
 /*                 const po = screenToSpace(p.mouseX, p.mouseY)
                 const po1 = [floorToNearest(p.mouseX, cellSize, gridX),floorToNearest(p.mouseY, cellSize, gridY)+cellSize/2 ]
                 console.log(po)
@@ -162,15 +164,16 @@ let sketch = function(p){
 
             }
             if(p.mouseButton.right){
-                //console.log("pressure added")
-                //grid.addPressure((p.mouseX-gridX)/cellSize, (p.mouseY-gridY)/cellSize, 100)
-                console.log("blue red dye")
-                grid.addBlueDye((p.mouseX-gridX)/cellSize, (p.mouseY-gridY)/cellSize, 100)
+
+                //console.log("blue red dye")
+                //grid.addBlueDye((p.mouseX-gridX)/cellSize, (p.mouseY-gridY)/cellSize, 100)
+                //console.log("add smoke")
+                grid.addTemperature(Math.floor((p.mouseX-gridX)/cellSize), Math.floor((p.mouseY-gridY)/cellSize))
+                grid.addSoot(Math.floor((p.mouseX-gridX)/cellSize), Math.floor((p.mouseY-gridY)/cellSize))
 
             }
             if(p.mouseButton.center){
                 console.log("added red dye")
-                grid.addRedDye((p.mouseX-gridX)/cellSize, (p.mouseY-gridY)/cellSize, 100)
                 grid.addRedDye((p.mouseX-gridX)/cellSize, (p.mouseY-gridY)/cellSize, 100)
 
             }
@@ -181,9 +184,22 @@ let sketch = function(p){
    
         drawColour()
 
+        for (let j = 0; j < gridSize; j++) {
+            for (let i = 0; i < gridSize; i++) {
+                const index = grid.getIndex(i,j)
+                if(i == 0 || j==0 || i==gridSize-1 ||j==gridSize-1){
+                    p.fill(60,60,60)
+                    p.stroke(60,60,60)
+                    p.stroke(60,60,60)
+                    p.square(gridX+(i)*cellSize, gridY+(j)*cellSize, cellSize)
+                }
+                
+            }
+            
+        }
 
         if(flags.displayingVelocity){
-            drawVelocityVectors(1)
+            drawVelocityVectors(8)
 
         }
         if(flags.persistentDye){
@@ -204,7 +220,6 @@ let sketch = function(p){
         
 
         drawPoints()
-        //drawPlaceVelocityBar(cursor[0], cursor[1], 4)
 
 
 
@@ -217,23 +232,34 @@ let sketch = function(p){
     p.keyPressed = function(key){
         switch (key.key) {
             case "ArrowRight":
-                cursor[0]+=1
+             grid.hVelArray = new Float64Array(gridSize*(gridSize+1)).fill(1/2)
                 break;
             
             case "ArrowLeft":
-                cursor[0]-=1
+                grid.hVelArray = new Float64Array(gridSize*(gridSize+1)).fill(-1/2)
+
                 break
 
             case "ArrowDown":
-                cursor[1]+=1
+                   grid.vVelArray = new Float64Array(gridSize*(gridSize+1)).fill(1/2)
+
                 break
             case "ArrowUp":
-                cursor[1]-=1
+                grid.vVelArray = new Float64Array(gridSize*(gridSize+1)).fill(-1/2)
+
                 break
             case " ":
 
-                console.log(grid.hVelArray)
-                console.log(grid.vVelArray)
+
+                grid.hVelArray = grid.advectVelocity(grid.hVelArray)
+                grid.vVelArray= grid.advectVelocity(grid.vVelArray)
+                console.log("negdiv: ",grid.calculateNegativeDivergence())
+                grid.project()
+                console.log("pressure: ",grid.pressureArray)
+                console.log("hvel: ",grid.hVelArray)
+                console.log("vvel: ",grid.vVelArray)
+                console.log("soot: ",grid.sootConcentrationArray)
+                console.log("temp: ",grid.temperatureArray)
 /*                 const originalPoint = [Math.floor((p.mouseX-gridX)/cellSize), Math.floor((p.mouseY-gridY)/cellSize)]
                 points.push([originalPoint[0]*cellSize+gridX+cellSize/2, originalPoint[1]*cellSize+gridY])
                 //console.log("X: "+Math.floor((p.mouseX-gridX)/30))
@@ -257,28 +283,56 @@ let sketch = function(p){
 
     function drawColour(){
 
-        //drawPressure()
-        //drawVelocity()
-        drawDye()
-/*         const redDyeArr = grid.redDyeArray
-        const pressureArr = grid.pressureArray
-        
-        for (let i = 0; i < gridSize; i++) {
-            for (let j = 0; j < gridSize; j++) {
-
-                const pressure = grid.pressureArray[grid.getIndex(i,j)]
-                const pHex = Math.log(pressure+1)*33+20*(Math.random()-0.5)/2
+        drawingFlags.pressure && drawPressure()
+        drawingFlags.velocity && drawVelocity()
+        drawingFlags.smoke && drawSmoke()
+        drawingFlags.temp && drawTemperature()
 
 
-                p.fill(pHex, pHex ,pHex)
-                p.stroke(pHex, pHex ,pHex)
-                p.square(gridX+(i)*cellSize, gridY+(j)*cellSize, cellSize)
 
+    }
 
+    function drawTemperature(){
+        for (let j = 0; j < gridSize; j++) {
+            for (let i = 0; i < gridSize; i++) {
+                const temp = grid.temperatureArray[grid.getIndex(i,j)]
+                p.fill(getKelvinColor(temp, 273, 275))
+                p.stroke(getKelvinColor(temp, 273, 275))
+                p.textSize(10)
+                p.text(Math.round(temp), gridX+(i)*cellSize+cellSize/2, gridY+(j)*cellSize+cellSize/2)
+                //p.square(gridX+(i)*cellSize, gridY+(j)*cellSize, cellSize)
+
+                
             }
             
-        } */
+        }
+    }
+    function getKelvinColor(kelvin, minK = 1000, maxK = 10000) {
+        // 1. Normalize t between 0 and 1
+        let t = (kelvin - minK) / (maxK - minK);
+        t = Math.max(0, Math.min(1, t));
 
+        // 2. Apply increasing derivative (Quadratic Ease-In)
+        // This makes the transition to Red "accelerate" as it gets hotter.
+        t = Math.pow(t, 2); 
+
+        let r, g, b;
+
+        if (t < 0.25) {
+            // First Half: Blue (0,0,255) to White (255,255,255)
+            let subT = t * 2; // Scale to 0-1 range for this segment
+            r = Math.floor(255 * subT);
+            g = Math.floor(255 * subT);
+            b = 255;
+        } else {
+            // Second Half: White (255,255,255) to Red (255,0,0)
+            let subT = (t - 0.5) * 2; // Scale to 0-1 range for this segment
+            r = 255;
+            g = Math.floor(255 * (1 - subT));
+            b = Math.floor(255 * (1 - subT));
+        }
+
+        return `rgb(${r}, ${g}, ${b})`;
     }
 
     function changeVelocity(prevX, prevY){
@@ -295,12 +349,12 @@ let sketch = function(p){
             for (let j = Math.max(minRow,0); j <= Math.min(maxRow, gridSize-1); j++) {
                 for (let i = Math.max(minCol,0); i <= Math.min(maxCol, gridSize-1); i++) {
                     const index = grid.getIndex(i,j)
-                    const strength = 0.1
+                    const strength = 0.25
                     //console.log("lerp i: ",grid.getIndexH(i,j))
                     
-                    const dx = p.lerp(grid.hVelArray[grid.getIndexH(i,j)], mouseDirX,strength)/5
+                    const dx = p.lerp(grid.hVelArray[grid.getIndexH(i,j)], mouseDirX,strength)/4
                 
-                    const dy = p.lerp(grid.vVelArray[index], mouseDirY,strength)/5
+                    const dy = p.lerp(grid.vVelArray[index], mouseDirY,strength)/4
                     grid.hVelArray[grid.getIndexH(i,j)] = dx+grid.hVelArray[grid.getIndexH(i,j)]
                     grid.vVelArray[index] = dy+grid.vVelArray[index]+dy
                     
@@ -313,6 +367,34 @@ let sketch = function(p){
 
 
 
+    }
+
+    function drawSmoke(){
+        for (let j = 0; j < gridSize; j++) {
+            for (let i = 0; i < gridSize; i++) {
+                const soot = grid.sootConcentrationArray[grid.getIndex(i,j)]
+            
+
+                const f = (v,max)=>{
+                    const x=Math.max(0,Math.min(max,v))
+                    return 255*Math.sqrt(x/max)
+
+                }
+                const max = 2
+                const rHex = f(soot, max)
+                const bHex = f(soot, max)
+                const gHex = f(soot, max)
+                
+                //console.log(rHex)
+
+
+                p.fill(rHex,gHex,bHex)
+                p.stroke(rHex,gHex,bHex)
+                p.square(gridX+(i)*cellSize, gridY+(j)*cellSize, cellSize)
+                
+            }
+            
+        }
     }
 
     function drawVelocity(){
@@ -494,7 +576,7 @@ let sketch = function(p){
                     return 255*Math.sqrt(x/max)
 
                 }
-                const max = 2
+                const max = 4
                 const red = pressure > 0 ? f(pressure,max) : 0
                 const blue = pressure < 0 ? f(-pressure,max) : 0
 

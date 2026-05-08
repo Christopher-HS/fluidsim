@@ -7,8 +7,15 @@ export default class FluidGrid{
 
 
     gridSize;
-    g = 9.81 // m/s
-    dt = 500; // ms
+    g = 1 
+    gravityEnabled = true
+    ambientTemp = 273 //Kelvin
+    targetTemp = 500
+    addTempRate = 0.5 
+    airDensity = 1
+    sootDensity = 1/5
+    addSootRate = 1
+    dt; // ms
     PGCtolerance
     PGCMaxIter
     initialRedDyeArray;
@@ -34,6 +41,8 @@ export default class FluidGrid{
         this.pressureArray = new Float64Array(gridSize*gridSize)
         this.hVelArray = new Float64Array(gridSize*(gridSize+1))
         this.vVelArray = new Float64Array(gridSize*(gridSize+1))
+        this.temperatureArray = new Float64Array(gridSize*gridSize).fill(this.ambientTemp)
+        this.sootConcentrationArray = new Float64Array(gridSize*gridSize)
         loadConfig().then((config)=>{
             //console.log(config)
             this.dt = config.Simulation.timestep
@@ -66,21 +75,6 @@ export default class FluidGrid{
         this.EArray = new Float64Array(gridSize*gridSize)
         this.setupAMatrix()
 
-
-
-
-
-        for (let i = 0; i < this.hVelArray.length; i++) {
-            this.hVelArray[i]=0
-            this.vVelArray[i]=0
-            
-        }
-        for (let i = 0; i < this.pressureArray.length; i++) {
-            this.pressureArray[i]= 0
-            this.redDyeArray[i] = 0
-            this.blueDyeArray[i] = 0
-            
-        }
         //console.log(this.redDyeArray)
         this.initialRedDyeArray = [...this.redDyeArray]
         this.initialhVelArray = [...this.hVelArray]
@@ -97,20 +91,21 @@ export default class FluidGrid{
     step(iter) {
 
         this.animationFrameHandle = undefined
-/*         const rate = 1
-        this.hVelArray[this.getIndexH(2,3)]+=rate
-        this.hVelArray[this.getIndexH(this.gridSize-3,this.gridSize-3)]-=rate
-        this.vVelArray[this.getIndex(this.gridSize-3,3)]+=rate
-        this.vVelArray[this.getIndex(3,this.gridSize-3)]-=rate */
 
-        //this.hVelArray[this.getIndexH(this.gridSize-2,3)]-=0.4
-
-
+        let prevTime = Date.now()
         this.hVelArray = this.advectVelocity(this.hVelArray)
         this.vVelArray = this.advectVelocity(this.vVelArray)
-        this.redDyeArray = this.advectQ(this.redDyeArray)
-        this.blueDyeArray = this.advectQ(this.blueDyeArray)
+        //this.redDyeArray = this.advectQ(this.redDyeArray)
+        //this.blueDyeArray = this.advectQ(this.blueDyeArray)
+        this.vVelArray = this.gravityEnabled ? (this.calcGravity((this.sootDensity-this.airDensity)/this.airDensity, (1/this.ambientTemp))) : this.vVelArray
+        this.temperatureArray = this.advectQ(this.temperatureArray, this.ambientTemp)
+        this.sootConcentrationArray = this.advectQ(this.sootConcentrationArray)
+        this.decaySmoke(0.005)
+        console.log("advection time: ",(Date.now()-prevTime)/1000)
+        prevTime = Date.now()
         this.project()
+        console.log("projection time: ",(Date.now()-prevTime)/1000)
+
 
         //this.pressureArray = this.advectQ(this.pressureArray)
 
@@ -137,6 +132,68 @@ export default class FluidGrid{
             console.log(this.animationFrameHandle)
         }
     }
+
+    calcFluidDensity(i,j){
+        if(this.cellLabels[this.getIndex(i,j)]==this.cellLabelsEnum.fluid && this.cellLabels[this.getIndex(i,j-1)]==this.cellLabelsEnum.fluid){
+            //const s = (this.sootConcentrationArray[this.getIndex(i,j)]+this.sootConcentrationArray[this.getIndex(i,j-1)])*0.5
+            //const t = (this.temperatureArray[this.getIndex(i,j)]+this.temperatureArray[this.getIndex(i,j-1)])*0.5
+            //const p = this.airDensity*(1+s*(this.sootDensity-this.airDensity)/this.airDensity -(1/this.ambientTemp)*(t-this.ambientTemp))
+            //console.log(p)
+           // return p < 0.05*this.airDensity ? 0.05*this.airDensity : p
+            return this.airDensity
+        }
+
+        return this.airDensity
+    }
+
+    calcGravity(a,b){
+        const arr = [...this.vVelArray]
+        for (let j = 0; j < this.gridSize; j++) {
+            for (let i = 0; i < this.gridSize; i++) {
+                if(this.cellLabels[this.getIndex(i,j)]==this.cellLabelsEnum.fluid && this.cellLabels[this.getIndex(i,j-1)]==this.cellLabelsEnum.fluid){
+                    const s = (this.sootConcentrationArray[this.getIndex(i,j)]+this.sootConcentrationArray[this.getIndex(i,j-1)])*0.5
+                    const t = (this.temperatureArray[this.getIndex(i,j)]+this.temperatureArray[this.getIndex(i,j-1)])*0.5
+
+                    if(t!=this.ambientTemp){
+                        //console.log("temp: ",t)
+                        arr[this.getIndex(i,j)]+=(a*Math.pow(s,4)-b*(t-this.ambientTemp))*this.dt/1000*this.g
+
+                    }
+                    else{
+                        arr[this.getIndex(i,j)]+=this.dt/1000*this.g
+
+                    }
+                }
+
+            }
+            
+        }
+        return arr
+    }
+
+    addTemperature(i,j){
+        const index = this.getIndex(i,j)
+        this.temperatureArray[this.getIndex(i,j)]+=(1-Math.exp(-this.addTempRate*this.dt/1000))*(this.targetTemp-this.temperatureArray[this.getIndex(i,j)])
+    }
+    addSoot(i,j){
+        const index = this.getIndex(i,j)
+        this.sootConcentrationArray[index]=this.sootConcentrationArray[index]+this.addSootRate*this.dt/1000
+        this.sootConcentrationArray[index] = this.sootConcentrationArray[index]>1?1:this.sootConcentrationArray[index]
+        //console.log("soot added", this.sootConcentrationArray[index])
+
+    }
+    decaySmoke(rate){
+        for (let j = 1; j < this.gridSize-1; j++) {
+            for (let i = 1; i < this.gridSize-1; i++) {
+                this.temperatureArray[this.getIndex(i,j)] *= this.temperatureArray[this.getIndex(i,j)]<=273?1:Math.exp(-rate/10*this.dt/1000)
+                this.sootConcentrationArray[this.getIndex(i,j)] *= Math.exp(-rate*this.dt/1000)
+
+                
+            }
+            
+        }
+    }
+
 
     addRedDye(x,y,amount){
         this.redDyeArray[this.getIndex(Math.floor(x),Math.floor(y))]+=amount
@@ -196,11 +253,14 @@ export default class FluidGrid{
         //console.log(nextQuantity)
         return nextQuantity
     }
-    advectQ(currentQuantity){
-        let nextQuantity = new Float64Array(currentQuantity.length)
-        for (let j = 1; j < this.gridSize-1; j++) {
-            for (let i = 1; i < this.gridSize-1; i++) {
-                nextQuantity[this.getIndex(i,j)] = this.advectQ_(i, j, currentQuantity)
+    advectQ(currentQuantity, fill=0){
+        let nextQuantity = new Float64Array(currentQuantity.length).fill(fill)
+        for (let j = 0; j < this.gridSize; j++) {
+            for (let i =0; i < this.gridSize; i++) {
+                if(this.cellLabels[this.getIndex(i,j)]==this.cellLabelsEnum.fluid){
+                    nextQuantity[this.getIndex(i,j)] = this.advectQ_(i, j, currentQuantity)[0][0]
+                }
+                
                 
             }
             
@@ -242,7 +302,7 @@ export default class FluidGrid{
         const posyMid = y - 0.5*this.dt/1000*this.billinearInterpolateVelocity(x,y,this.vVelArray)
         const xp = x - this.dt/1000*this.billinearInterpolateVelocity(posxMid, posyMid, this.hVelArray)
         const yp = y - this.dt/1000*this.billinearInterpolateVelocity(posxMid, posyMid, this.vVelArray)
-        return this.billinearInterpolateQ(xp,yp, quantity)
+        return [this.billinearInterpolateQ(xp,yp, quantity), [xp,yp]]
 
 
     }
@@ -288,7 +348,26 @@ export default class FluidGrid{
     }
     
     billinearInterpolateQ(x,y, currentQuantity){
-        let x1 = (x-0.5)
+
+
+        const x1 = Math.floor(x-0.5)
+        const y1 = Math.floor(y-0.5)
+        let xDiry1 = 0;
+        let xDiry2 = 0
+
+
+        xDiry1 = (x1+1+0.5-x)*this.getQuantity(x1,y1+1, currentQuantity)+(x-(x1+0.5))*this.getQuantity(x1+1,y1+1, currentQuantity)
+        xDiry2 = (x1+1+0.5-x)*this.getQuantity(x1,y1, currentQuantity)+(x-(x1+0.5))*this.getQuantity(x1+1,y1, currentQuantity)
+        
+
+
+
+
+
+        return [(y-(y1+0.5))*xDiry1 + (y1+1+0.5-y)*xDiry2, [[x1+0.5, y1+0.5], [x1+1.5, y1+0.5], [x1+0.5, y1+1.5], [x1+1.5, y1+1.5]]]
+
+
+/*         let x1 = (x-0.5)
         let y1 = (y-0.5)
         const i = Math.floor(x1)
         const j = Math.floor(y1)
@@ -297,7 +376,7 @@ export default class FluidGrid{
         return ((1-a)*(1-b)*this.getQuantity(i,j, 
         currentQuantity)+a*(1-b)*this.getQuantity(i+1,j, 
         currentQuantity)+(1-a)*b*this.getQuantity(i,j+1, 
-        currentQuantity)+a*b*this.getQuantity(i+1,j+1, currentQuantity))
+        currentQuantity)+a*b*this.getQuantity(i+1,j+1, currentQuantity)) */
 
     }
 
@@ -318,66 +397,21 @@ export default class FluidGrid{
             //console.log("its vvel Array")
             dx=0.5
         }
-
-        
         const x1 = Math.floor(x-dx)+dx
         const y1 = Math.floor(y-dy)+dy
-
         let xDiry1 = 0;
         let xDiry2 = 0
-
         if(velocity===this.hVelArray){
-/*             console.log("x ", x)
-            console.log("y ", y)
-            console.log("x1",x1)
-            console.log("x2",x1+1)
-            console.log("y1",y1-dy)
-            console.log("y2",y1+1-dy)
-            console.log("index top left: ", this.getIndexH(x1,y1-dy))
-            console.log("index top right: ", this.getIndexH(x1+1,y1-dy))
-            console.log("index bottom left: ", this.getIndexH(x1,y1+1-dy))
-            console.log("index bottom right: ", this.getIndexH(x1+1,y1+1-dy))
-            console.log("h top left: ", this.hVelArray[this.getIndexH(x1,y1-dy)])
-            console.log("h top right: ", this.hVelArray[this.getIndexH(x1+1,y1-dy)])
-            console.log("h bottom left: ", this.hVelArray[this.getIndexH(x1,y1+1-dy)])
-            console.log("h bottom right: ", this.hVelArray[this.getIndexH(x1+1,y1+1-dy)]) */
-
 
             xDiry1 = (x1+1-x)*this.hVelArray[this.getIndexH(x1-dx,y1-dy+1)]+(x-x1)*this.hVelArray[this.getIndexH(x1-dx+1,y1-dy+1)]
             xDiry2 = (x1+1-x)*this.hVelArray[this.getIndexH(x1-dx,y1-dy)]+(x-x1)*this.hVelArray[this.getIndexH(x1-dx+1,y1-dy)]
-/*             console.log("xDir1yH: ",xDiry1)
-            console.log("xDir2yH: ",xDiry2)
-            console.log("y-y1: ",y-y1)
-            console.log("y2-y: ",y1+1-y) */
         }
         else{
-/*             console.log("x ", x)
-            console.log("y ", y)
-            console.log("x1",x1)
-            console.log("x2",x1+1)
-            console.log("y1",y1-dy)
-            console.log("y2",y1+1-dy)
-            console.log("index top left: ", this.getIndex(x1-dx,y1-dy))
-            console.log("index top right: ", this.getIndex(x1-dx+1,y1-dy))
-            console.log("index bottom left: ", this.getIndex(x1-dx,y1+1-dy))
-            console.log("index bottom right: ", this.getIndex(x1-dx+1,y1+1-dy))
-            console.log("v top left: ", this.vVelArray[this.getIndex(x1-dx,y1-dy)])
-            console.log("v top right: ", this.vVelArray[this.getIndex(x1+1-dx,y1-dy)])
-            console.log("v bottom left: ", this.vVelArray[this.getIndex(x1-dx,y1+1-dy)])
-            console.log("v bottom right: ", this.vVelArray[this.getIndex(x1+1-dx,y1+1-dy)]) */
 
-
-            
             xDiry1 = (x1+1-x)*this.getQuantity(x1-dx,y1-dy+1,velocity)+(x-x1)*this.getQuantity(x1-dx+1,y1-dy+1,velocity)
             xDiry2 = (x1+1-x)*this.getQuantity(x1-dx,y1-dy,velocity)+(x-x1)*this.getQuantity(x1-dx+1,y1-dy,velocity)
-/*             console.log("xDir1yV: ",xDiry1)
-            console.log("xDir2yV: ",xDiry2)
-            console.log("y-y1: ",y-y1)
-            console.log("y2-y: ",y1+1-y) */
         }
 
-        //console.log("xDir1y: ",xDiry1)
-        //console.log("xDir2y: ",xDiry2)
 
 
 
@@ -394,7 +428,7 @@ export default class FluidGrid{
     PCGAlgo(tolerance, precon){
         let p = new Float64Array(this.gridSize*this.gridSize)
         let r = this.calculateNegativeDivergence()
-        console.log(sum(r))
+        //console.log(sum(r))
         if(absoluteMax(r)==0){return p}
         let z = this.applyPrecondtioner(r, precon)
         let s = [...z]
@@ -435,6 +469,7 @@ export default class FluidGrid{
 
 
     pressureGradientUpdate(){
+        
         for (let j = 0; j < this.gridSize; j++) {
             for (let i = 0; i < this.gridSize; i++) {
                 if(this.cellLabels[this.getIndex(i,j)]==this.cellLabelsEnum.fluid || this.cellLabels[this.getIndex(i-1,j)]==this.cellLabelsEnum.fluid){
@@ -442,7 +477,8 @@ export default class FluidGrid{
                         this.hVelArray[this.getIndexH(i,j)] = 0 // solid velocity
                     }
                     else{
-                        this.hVelArray[this.getIndexH(i,j)] -= this.dt/1000*(this.getQuantity(i,j,this.pressureArray)-this.getQuantity(i-1,j, this.pressureArray))
+
+                        this.hVelArray[this.getIndexH(i,j)] -= this.dt/1000*(this.getQuantity(i,j,this.pressureArray)-this.getQuantity(i-1,j, this.pressureArray))/this.calcFluidDensity(i,j)
 
                     }
                 }
@@ -452,7 +488,7 @@ export default class FluidGrid{
                         this.vVelArray[this.getIndex(i,j)] = 0 // solid velocity
                     }
                     else{
-                        this.vVelArray[this.getIndex(i,j)] -= this.dt/1000*(this.getQuantity(i,j,this.pressureArray)-this.getQuantity(i,j-1, this.pressureArray))
+                        this.vVelArray[this.getIndex(i,j)] -= this.dt/1000*(this.getQuantity(i,j,this.pressureArray)-this.getQuantity(i,j-1, this.pressureArray))/this.calcFluidDensity(i,j)
 
                     }
                 }
