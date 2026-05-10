@@ -36,6 +36,8 @@ let sketch = function(p){
     p.setup = function() {
         p.createCanvas(gridSize*cellSize+2*gridX, gridSize*cellSize+2*gridY);
         p.frameRate(60)
+        //p.noSmooth();
+        p.pixelDensity(1)
 
         p.textSize(10);
         p.textAlign(p.CENTER, p.CENTER)
@@ -182,7 +184,35 @@ let sketch = function(p){
         prevMouse = [p.mouseX, p.mouseY]   
         //console.log(prevMouse)
    
-        drawColour()
+        switch (true) {
+            case drawingFlags.pressure:
+                const pressureBuffer = p.createGraphics(gridSize, gridSize)
+                pressureBuffer.pixelDensity(1)
+                drawPressureToBuffer(grid.pressureArray, pressureBuffer)
+                p.image(pressureBuffer, gridX, gridY, gridSize*cellSize, gridSize*cellSize)
+                break;
+            case drawingFlags.velocity:
+                const velocityBuffer = p.createGraphics(gridSize, gridSize)
+                velocityBuffer.pixelDensity(1)
+                drawVelocityToBuffer([grid.hVelArray, grid.vVelArray], velocityBuffer)
+                p.image(velocityBuffer, gridX, gridY, gridSize*cellSize, gridSize*cellSize)
+                break;
+            case drawingFlags.smoke:
+                let smokeBuffer = p.createGraphics(gridSize, gridSize)
+                smokeBuffer.pixelDensity(1)
+                drawSmokeToBuffer(grid.sootConcentrationArray, smokeBuffer)
+                p.image(smokeBuffer, gridX, gridY, gridSize*cellSize, gridSize*cellSize)
+                break;
+            case drawingFlags.temp:
+                const temperatureBuffer = p.createGraphics(gridSize, gridSize)
+                temperatureBuffer.pixelDensity(1)
+                drawTemperatureToBuffer(grid.temperatureArray, temperatureBuffer)
+                p.image(temperatureBuffer, gridX, gridY, gridSize*cellSize, gridSize*cellSize)
+                break;
+            default:
+                break;
+        }
+        //drawColour()
 
         for (let j = 0; j < gridSize; j++) {
             for (let i = 0; i < gridSize; i++) {
@@ -220,13 +250,120 @@ let sketch = function(p){
         
 
         drawPoints()
+        let end = Date.now()
+        //console.log("draw took: "+(end-start)+"ms")
 
+    
 
 
 
             
 
+    } 
+    
+    function drawSmokeToBuffer(simData, buffer) {
+        //buffer.drawingContext.imageSmoothingEnabled = false;
+
+        buffer.loadPixels();
+
+        for (let i = 0; i < simData.length; i++) {
+            let density = simData[i];
+            let p = i * 4;
+            const f = (v,max)=>{
+                const x=Math.max(0,Math.min(max,v))
+                return 255*Math.sqrt(x/max)
+
+            }
+            const max = 3
+            const hex = 5*f(density, max)
+            buffer.pixels[p]     = hex; // R
+            buffer.pixels[p + 1] = hex; // G
+            buffer.pixels[p + 2] = hex; // B
+            buffer.pixels[p + 3] = hex;     // A
+        }
+
+        buffer.updatePixels();
     }
+
+    function drawPressureToBuffer(simData, buffer) {
+        buffer.loadPixels();
+
+        for (let i = 0; i < simData.length; i++) {
+            let pressure = simData[i];
+            let p = i * 4;
+            const f = (v,max)=>{
+                const x=Math.max(0,Math.min(max,v))
+                return 255*Math.sqrt(x/max)
+
+            }
+            
+            const max = 4
+            const red = pressure > 0 ? f(pressure,max) : 0
+            const blue = pressure < 0 ? f(-pressure,max) : 0
+            const hex = f(pressure, max)
+            buffer.pixels[p]     = red; // R
+            buffer.pixels[p + 1] = 0; // G
+            buffer.pixels[p + 2] = blue; // B
+            buffer.pixels[p + 3] = 255;     // A
+        }
+
+        buffer.updatePixels();
+    }
+
+    function drawTemperatureToBuffer(simData, buffer) {
+        buffer.loadPixels();
+
+        for (let i = 0; i < simData.length; i++) {
+            let temp = simData[i];
+            let p = i * 4;
+
+
+            const [rHex, gHex, bHex] = getKelvinColor(temp, 273, 300)
+            buffer.pixels[p]     = rHex; // R
+            buffer.pixels[p + 1] = gHex; // G
+            buffer.pixels[p + 2] = bHex; // B
+            buffer.pixels[p + 3] = 255;     // A
+
+        }
+
+        buffer.updatePixels();
+    }
+    function drawVelocityToBuffer(simData, buffer) {
+        buffer.loadPixels();
+
+        for (let i = 0; i < simData[0].length; i++) {
+            const hVel = simData[0][i%gridSize+(~~(i/gridSize))*(1+gridSize)];
+            const vVel = simData[1][i];
+            let p = i * 4;
+
+            let rHex = 0;
+            let gHex = 0;
+            let bHex = 0
+            const f = (v,max)=>{
+                const x=Math.max(0,Math.min(max,v))
+                return 255*Math.sqrt(x/max)
+
+            }
+            const max = 1
+            rHex = hVel > 0 ? f(hVel, max): 0
+            bHex = hVel < 0 ? f(-hVel, max): 0
+            rHex += vVel > 0 ? f(vVel, max)/2: 0
+            gHex = vVel > 0 ? f(vVel, max)/2: 0
+            gHex += vVel < 0 ? f(-vVel, max): 0
+            buffer.pixels[p]     = rHex; // R
+            buffer.pixels[p + 1] = gHex; // G
+            buffer.pixels[p + 2] = bHex; // B
+            buffer.pixels[p + 3] = 255;     // A
+
+        }
+
+        buffer.updatePixels();
+    }
+
+
+
+
+
     
 
     p.keyPressed = function(key){
@@ -332,7 +469,7 @@ let sketch = function(p){
             b = Math.floor(255 * (1 - subT));
         }
 
-        return `rgb(${r}, ${g}, ${b})`;
+        return [r, g, b];
     }
 
     function changeVelocity(prevX, prevY){
