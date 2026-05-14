@@ -130,7 +130,12 @@ function backwardsSubstitution(q, E, AY,AX){
     return p
 }
 
-
+export function copyFloat64(input, output){
+    for (let i = 0; i < output.length; i++) {
+        output[i] = input[i];
+    }
+    return output
+}
 
 export function dot(v1, v2){
     if(v1.length!=v2.length){
@@ -147,22 +152,21 @@ export function dot(v1, v2){
 export function subtractAverage(p, cells){
     let sum = 0
     let count = 0
-    const p1 = new Float64Array(p.length)
     for (let i = 0; i < p.length; i++) {
-        if(cells[i]=1){
+        if(cells[i]==1){
             sum+= p[i]
             count++
         }   
     }
     const av = sum/count
     for (let i = 0; i < p.length; i++) {
-        if(cells[i]=1){
-            p1[i] = p[i]-av 
+        if(cells[i]==1){
+            p[i] = p[i]-av 
         }
         
         
     }
-    return p1
+    return p
 }
 
 export function scalarMult(scalar, A){

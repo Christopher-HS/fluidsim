@@ -1,5 +1,6 @@
 import FluidGrid from "./FluidGrid.js";
 import {Pane} from './js/tweakpane-4.0.5.min.js';
+import { absoluteMax } from "./solvers.js";
 import { loadConfig } from "./util.js";
 
 const config = await loadConfig();
@@ -8,7 +9,7 @@ let sketch = function(p){
 
     let prevMouse = []
     const flags = {
-        displayingVelocity : false,
+        displayingVelocity : true,
 
     }
     const drawingFlags = {
@@ -159,6 +160,7 @@ let sketch = function(p){
     }
 
     p.draw = function() {
+        let start = Date.now()
         p.background(0);
         if(p.mouseIsPressed && isOnGrid(p.mouseX, p.mouseY)){
             if(p.mouseButton.left){
@@ -170,8 +172,28 @@ let sketch = function(p){
                 //console.log("blue red dye")
                 //grid.addBlueDye((p.mouseX-gridX)/cellSize, (p.mouseY-gridY)/cellSize, 100)
                 //console.log("add smoke")
-                grid.addTemperature(Math.floor((p.mouseX-gridX)/cellSize), Math.floor((p.mouseY-gridY)/cellSize))
-                grid.addSoot(Math.floor((p.mouseX-gridX)/cellSize), Math.floor((p.mouseY-gridY)/cellSize))
+                const i = Math.floor((p.mouseX-gridX)/cellSize)
+                const j = Math.floor((p.mouseY-gridY)/cellSize)
+
+                grid.addTemperature(i, j)
+                grid.addSoot(i,j)
+
+                if(i-1>0){
+                    grid.addTemperature(i-1, j)
+                    grid.addSoot(i-1,j)  
+                }
+                if(i+1<gridSize){
+                    grid.addTemperature(i+1, j)
+                    grid.addSoot(i+1,j)  
+                }
+                if(j-1>0){
+                    grid.addTemperature(i, j-1)
+                    grid.addSoot(i,j-1)  
+                }
+                if(j+1<gridSize){
+                    grid.addTemperature(i, j+1)
+                    grid.addSoot(i,j+1)  
+                }
 
             }
             if(p.mouseButton.center){
@@ -214,7 +236,7 @@ let sketch = function(p){
         }
         //drawColour()
 
-        for (let j = 0; j < gridSize; j++) {
+/*         for (let j = 0; j < gridSize; j++) {
             for (let i = 0; i < gridSize; i++) {
                 const index = grid.getIndex(i,j)
                 if(i == 0 || j==0 || i==gridSize-1 ||j==gridSize-1){
@@ -226,23 +248,23 @@ let sketch = function(p){
                 
             }
             
-        }
+        } */
 
         if(flags.displayingVelocity){
-            drawVelocityVectors(8)
+            drawVelocityVectors(10)
+        }
 
-        }
-        if(flags.persistentDye){
-            for (let i = 0; i < redDyeLocations.length; i++) {
-                //console.log("added: "+i)
-                grid.addRedDye(redDyeLocations[i][0], redDyeLocations[i][1], 100)
-                
-            }
-        }
 
         //drawGrid(grid)
 
-        
+/*         for (let i = 0; i < gridSize*gridSize; i++) {
+            
+            p.fill(255,255,255)
+            p.stroke(255,255,255)
+            p.textSize(cellSize*0.25)
+            p.text(Math.round(grid.pressureArray[i]), gridX+(i%gridSize)*cellSize+cellSize/2, gridY+ (~~(i/gridSize))*cellSize+cellSize/2)
+            
+        } */
 
         //drawHighlightVEdges()       
         //drawHighlightHEdges()     
@@ -251,7 +273,7 @@ let sketch = function(p){
 
         drawPoints()
         let end = Date.now()
-        //console.log("draw took: "+(end-start)+"ms")
+        console.log("draw took: "+(end-start)+"ms")
 
     
 
@@ -274,7 +296,7 @@ let sketch = function(p){
                 return 255*Math.sqrt(x/max)
 
             }
-            const max = 3
+            const max = 10
             const hex = 5*f(density, max)
             buffer.pixels[p]     = hex; // R
             buffer.pixels[p + 1] = hex; // G
@@ -382,19 +404,18 @@ let sketch = function(p){
 
                 break
             case "ArrowUp":
-                grid.vVelArray = new Float64Array(gridSize*(gridSize+1)).fill(-1/2)
+                grid.vVelArray = new Float64Array(gridSize*(gridSize+1)).fill(-1/20)
 
                 break
             case " ":
 
 
-                grid.hVelArray = grid.advectVelocity(grid.hVelArray)
-                grid.vVelArray= grid.advectVelocity(grid.vVelArray)
                 console.log("negdiv: ",grid.calculateNegativeDivergence())
                 grid.project()
                 console.log("pressure: ",grid.pressureArray)
                 console.log("hvel: ",grid.hVelArray)
                 console.log("vvel: ",grid.vVelArray)
+                console.log("max vVel: ", absoluteMax(grid.vVelArray))
                 console.log("soot: ",grid.sootConcentrationArray)
                 console.log("temp: ",grid.temperatureArray)
 /*                 const originalPoint = [Math.floor((p.mouseX-gridX)/cellSize), Math.floor((p.mouseY-gridY)/cellSize)]
@@ -410,6 +431,10 @@ let sketch = function(p){
                 console.log(newPoint) */
 
 
+                break
+            case "n":
+                grid.calculateNegativeDivergence()
+                console.log(grid.negDivergence)
                 break
 
             default:
@@ -477,23 +502,24 @@ let sketch = function(p){
         const mouseDirY = p.mouseY-prevY
 
         //console.log(mouseDirX)
-        const radius = cellSize*1
+        const radius = cellSize*2
         const minCol = Math.round((p.mouseX-gridX-radius)/cellSize)
         const maxCol = Math.round((p.mouseX-gridX+radius)/cellSize)
         const minRow = Math.round((p.mouseY-gridY-radius)/cellSize)
         const maxRow = Math.round((p.mouseY-gridY+radius)/cellSize)
+        const mult = 0.75
         if(Math.abs(mouseDirX)>0.2 || Math.abs(mouseDirY)>0.2){
             for (let j = Math.max(minRow,0); j <= Math.min(maxRow, gridSize-1); j++) {
                 for (let i = Math.max(minCol,0); i <= Math.min(maxCol, gridSize-1); i++) {
                     const index = grid.getIndex(i,j)
-                    const strength = 0.25
+                    const strength = 0.75
                     //console.log("lerp i: ",grid.getIndexH(i,j))
                     
-                    const dx = p.lerp(grid.hVelArray[grid.getIndexH(i,j)], mouseDirX,strength)/4
+                    const dx = p.lerp(grid.hVelArray[grid.getIndexH(i,j)], mouseDirX,strength)*mult
                 
-                    const dy = p.lerp(grid.vVelArray[index], mouseDirY,strength)/4
+                    const dy = p.lerp(grid.vVelArray[index], mouseDirY,strength)*mult
                     grid.hVelArray[grid.getIndexH(i,j)] = dx+grid.hVelArray[grid.getIndexH(i,j)]
-                    grid.vVelArray[index] = dy+grid.vVelArray[index]+dy
+                    grid.vVelArray[index] = dy+grid.vVelArray[index]
                     
                 }
                 
@@ -580,7 +606,8 @@ let sketch = function(p){
     function drawHEdges(grid){
         for (let j = 0; j < gridSize+1; j++) {
             for (let i = 0; i < gridSize; i++) {
-                p.circle(gridX+(i+0.5)*cellSize, gridY+j*cellSize, 2)            
+                p.circle(gridX+(i+0.5)*cellSize, gridY+j*cellSize, 2)
+                            
 
             }    
             
