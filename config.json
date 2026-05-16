@@ -1,0 +1,16 @@
+{
+    "Simulation":{
+        "timestep":100,
+        "PCG":{
+            "tolerance":1e-4,
+            "maxiterations":70
+        }
+    },
+    "Display":{
+        "gridX": 0,
+        "gridY": 0,
+        "gridSize":64,
+        "cellSize":12
+
+    }
+}

@@ -1,0 +1,7 @@
+@import "tailwindcss";
+
+
+.content{
+    background-color: #393E46;
+    border-color: #bdc2c8;
+}

@@ -1,0 +1,9 @@
+@import "tailwindcss";
+
+:root{
+  min-width: 100vw;
+  min-height: 100vh;
+  background-image: radial-gradient(#282d35, #040a15);
+
+}
+

@@ -1,5 +1,5 @@
-export async function loadConfig(){
-  const response = await fetch('./config.json');
-  const config = await response.json();
+export function loadConfig(){
+  const response = fetch('./config.json');
+  const config = response.json();
   return config;
 }
