@@ -1,15 +1,15 @@
 {
     "Simulation":{
-        "timestep":100,
+        "timestep":66,
         "PCG":{
             "tolerance":1e-4,
-            "maxiterations":70
+            "maxiterations":30
         }
     },
     "Display":{
         "gridX": 0,
         "gridY": 0,
-        "gridSize":64,
+        "gridSize":86,
         "cellSize":12
 
     }

@@ -206,17 +206,3 @@ export function sum(b){
 }
 
 
-
-console.log(scalarMult(4,[1,2,3,4,5]))
-/* const AD = [2,3,2,3,4,3,2,3,2]
-const AX = [-1,-1,0,-1,-1,0,-1,-1,0]
-const AY = [-1,-1,-1,-1,-1,-1,0,0,0]
-const b  = [0.1,0.2,0.1,0.2,-1.0,0.2,0.1,0.2,0.1]
-//calculateE(AD, AY,AX)
-const E = calculateE(AD, AY,AX, 0.97, 0.25)
-const forward = forwardSubstitution(b, E, AY, AX)
-const backwards = backwardsSubstitution(forward, E, AY, AX)
-//console.log(diagonal(A))
-//console.log(lowerTriangle(A))
-//console.log(transpose([[1,2,3],[4,5,6],[7,8,9],[10,11,12]])) */
-
